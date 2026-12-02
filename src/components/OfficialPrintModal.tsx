@@ -137,6 +137,7 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
 
   const activeRole: UserRole = currentRole || currentUser?.role || 'researcher';
   const isResearcher = activeRole === 'researcher';
+  const canToggleOnlineReview = activeRole === 'coordinator' || activeRole === 'admin';
 
   const [activeDoc, setActiveDoc] = useState<FormDocType>('checklist');
   const [isExportingDocx, setIsExportingDocx] = useState(false);
@@ -157,7 +158,7 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
     if (application.isOnlineReviewComplete !== undefined) {
       return application.isOnlineReviewComplete;
     }
-    return ['dean_approved', 'paid', 'finance_processing'].includes(application.status) || application.currentStep >= 8;
+    return ['staff_verified', 'dean_approved', 'paid', 'finance_processing'].includes(application.status) || application.currentStep >= 5;
   });
 
   // Department code (10.xx): default from logged-in user or application
@@ -202,7 +203,7 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
       setIsOnlineReviewComplete(
         application.isOnlineReviewComplete !== undefined 
           ? application.isOnlineReviewComplete 
-          : (['dean_approved', 'paid', 'finance_processing'].includes(application.status) || application.currentStep >= 8)
+          : (['staff_verified', 'dean_approved', 'paid', 'finance_processing'].includes(application.status) || application.currentStep >= 5)
       );
       setDeptCode(application.deptCode || getDepartmentCode(currentUser?.department || application.department));
       setDocRunningNo(application.docRunningNo || '');
@@ -281,6 +282,7 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
   };
 
   const handleToggleOnlineReview = () => {
+    if (!canToggleOnlineReview) return;
     const nextVal = !isOnlineReviewComplete;
     setIsOnlineReviewComplete(nextVal);
     if (onSaveDocDetails) {
@@ -303,6 +305,12 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
         pages: pages.trim(),
       });
     }
+    setSaveSuccessMsg(
+      nextVal
+        ? 'ยืนยันตรวจครบ 100% และบันทึกสถานะ "จนท. ตรวจสอบแล้ว" บน Dashboard เรียบร้อยแล้ว'
+        : 'สลับกลับเป็นสถานะ "อยู่ระหว่างตรวจ (ฉบับร่าง)" เรียบร้อยแล้ว'
+    );
+    setTimeout(() => setSaveSuccessMsg(''), 4000);
   };
 
   const handleSaveNumbering = () => {
@@ -871,7 +879,7 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
                     <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider font-prompt">
                       การตรวจและลงเลขที่
                     </span>
-                    {!isResearcher ? (
+                    {canToggleOnlineReview ? (
                       <button
                         onClick={handleToggleOnlineReview}
                         className={`px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 transition-all cursor-pointer ${
@@ -879,7 +887,7 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
                             ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300'
                             : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm'
                         }`}
-                        title={isOnlineReviewComplete ? "สลับกลับเป็นสถานะแบบร่าง" : "ยืนยันตรวจครบ 100% หรือเจ้าหน้าที่อนุญาตให้ออกเลข"}
+                        title={isOnlineReviewComplete ? "สลับกลับเป็นสถานะแบบร่าง" : "ยืนยันตรวจครบ 100% และบันทึกเป็น จนท. ตรวจสอบแล้ว อัตโนมัติ"}
                       >
                         {isOnlineReviewComplete ? (
                           <>
@@ -912,11 +920,21 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
                     ) : (
                       <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
                     )}
-                    <div className="text-[11px] leading-relaxed">
+                    <div className="text-[11px] leading-relaxed space-y-1">
                       {isOnlineReviewComplete ? (
-                        <span><strong>ตรวจครบ 100%:</strong> {isResearcher ? 'เจ้าหน้าที่ตรวจสอบครบถ้วนแล้ว พร้อมสำหรับการออกเลขสารบรรณ' : 'กรุณากรอกเลขลำดับและวันที่ แล้วกดบันทึกเพื่อออกฉบับสมบูรณ์'}</span>
+                        <>
+                          <div>
+                            <strong>ตรวจครบ 100%:</strong>{' '}
+                            {isResearcher
+                              ? 'เจ้าหน้าที่ตรวจสอบครบถ้วนแล้ว พร้อมสำหรับการออกเลขสารบรรณ'
+                              : 'กรุณากรอกเลขลำดับและวันที่ แล้วกดบันทึกเพื่อออกฉบับสมบูรณ์'}
+                          </div>
+                          <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                            <span>บันทึกสถานะ Dashboard อัตโนมัติ: จนท. ตรวจสอบแล้ว (3/12)</span>
+                          </div>
+                        </>
                       ) : (
-                        <span><strong>อยู่ระหว่างตรวจ (ฉบับร่าง):</strong> {isResearcher ? 'เอกสารอยู่ระหว่างเจ้าหน้าที่ตรวจสอบ ท่านสามารถพิมพ์หรือโหลดฉบับร่าง (PREVIEW) เพื่อตรวจทานได้' : 'โหลดและพิมพ์ฉบับร่างได้ทันที ช่องกรอกเลขที่จะเปิดเมื่อตรวจครบ 100%'}</span>
+                        <span><strong>อยู่ระหว่างตรวจ (ฉบับร่าง):</strong> {isResearcher ? 'เอกสารอยู่ระหว่างเจ้าหน้าที่ตรวจสอบ ท่านสามารถพิมพ์หรือโหลดฉบับร่าง (PREVIEW) เพื่อตรวจทานได้' : 'โหลดและพิมพ์ฉบับร่างได้ทันที เมื่อกดอนุญาต 100% ระบบจะบันทึกสถานะเป็น จนท. ตรวจสอบแล้ว อัตโนมัติ'}</span>
                       )}
                     </div>
                   </div>

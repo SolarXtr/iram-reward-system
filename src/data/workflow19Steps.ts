@@ -627,11 +627,13 @@ export interface Step19DisplayInfo {
  * Compute consistent status badge label and styling from the 12-action-step workflow (backed by 1–19 reference).
  */
 export function get19StepDisplayInfo(
-  app: Pick<ResearchApplication, 'status' | 'currentStep' | 'paymentStatus'>
+  app: Pick<ResearchApplication, 'status' | 'currentStep' | 'paymentStatus' | 'isOnlineReviewComplete'>
 ): Step19DisplayInfo {
   const ref19Step = normalizeWorkflowStep(app.currentStep || 1);
   const actionStep = getActionStepFrom19(ref19Step);
   const def = getActionStepDef(actionStep);
+  const isOnlineVerified =
+    Boolean(app.isOnlineReviewComplete) && app.status !== 'draft' && app.status !== 'trash';
 
   const isActuallyPaid =
     app.paymentStatus === 'transferred' ||
@@ -673,13 +675,15 @@ export function get19StepDisplayInfo(
     };
   }
 
-  if (app.status === 'staff_verified' || (actionStep >= 2 && actionStep <= 3)) {
+  if (app.status === 'staff_verified' || (actionStep >= 2 && actionStep <= 3) || (isOnlineVerified && actionStep < 4)) {
+    const effectiveActionStep = isOnlineVerified && actionStep < 3 ? 3 : actionStep;
+    const effectiveDef = getActionStepDef(effectiveActionStep);
     return {
-      step: actionStep,
-      ref19Step,
-      refSteps: def.refSteps,
-      stepTitle: def.title,
-      label: `จนท. ตรวจสอบแล้ว (${actionStep}/12)`,
+      step: effectiveActionStep,
+      ref19Step: isOnlineVerified && ref19Step < 5 ? 5 : ref19Step,
+      refSteps: effectiveDef.refSteps,
+      stepTitle: effectiveDef.title,
+      label: `จนท. ตรวจสอบแล้ว (${effectiveActionStep}/12)`,
       badgeClass: 'bg-amber-100 text-amber-800 border border-amber-200',
       isActuallyPaid: false,
     };

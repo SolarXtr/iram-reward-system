@@ -194,13 +194,20 @@ export default function App() {
         } catch {}
         const d1Data = await fetchRewardApplicationsFromD1();
         if (!cancelled && Array.isArray(d1Data)) {
-          // Merge with any offline doc details cache from localStorage as fallback
+          // Merge with any offline doc details cache from localStorage as fallback (strip workflow fields so D1 status/step always wins)
           const merged = d1Data.map((app) => {
             const cached = localStorage.getItem(`iram_doc_details_${app.id}`);
             if (cached) {
               try {
                 const parsed = JSON.parse(cached);
-                return { ...app, ...parsed };
+                const {
+                  status: _status,
+                  currentStep: _currentStep,
+                  paymentStatus: _paymentStatus,
+                  timeline: _timeline,
+                  ...safeDocCache
+                } = parsed || {};
+                return { ...app, ...safeDocCache };
               } catch (e) {
                 return app;
               }
@@ -1364,6 +1371,22 @@ export default function App() {
       ? (target?.disbursementVoucherNo || `ฎีกา ${Math.floor(3000 + Math.random() * 1000)}/70`)
       : target?.disbursementVoucherNo;
     const nextTimeline = target ? rebuildTimelineForStep(target.timeline, nextStep) : undefined;
+    const syncedOnlineReview =
+      newStatus === 'submitted' || nextStep <= 2
+        ? false
+        : nextStep >= 5
+        ? true
+        : target?.isOnlineReviewComplete;
+
+    if (syncedOnlineReview !== undefined) {
+      try {
+        const existingCache = localStorage.getItem(`iram_doc_details_${id}`);
+        if (existingCache) {
+          const parsed = JSON.parse(existingCache);
+          localStorage.setItem(`iram_doc_details_${id}`, JSON.stringify({ ...parsed, isOnlineReviewComplete: syncedOnlineReview }));
+        }
+      } catch {}
+    }
 
     setApplications((prev) =>
       prev.map((app) => {
@@ -1373,6 +1396,7 @@ export default function App() {
           ...app,
           status: newStatus,
           currentStep: nextStep,
+          ...(syncedOnlineReview !== undefined ? { isOnlineReviewComplete: syncedOnlineReview } : {}),
           paymentStatus: isNowPaid ? 'transferred' : (appWasPaid ? 'unpaid' : app.paymentStatus),
           paymentDate: isNowPaid
             ? (app.paymentDate || todayThai)
@@ -1405,6 +1429,7 @@ export default function App() {
     updateRewardApplicationInD1(id, {
       status: newStatus,
       currentStep: nextStep,
+      ...(syncedOnlineReview !== undefined ? { isOnlineReviewComplete: syncedOnlineReview } : {}),
       paymentStatus: nextPaymentStatus,
       paymentDate: nextPaymentDate,
       disbursementVoucherNo: nextVoucherNo,
@@ -1484,41 +1509,122 @@ export default function App() {
     }
   };
 
-  // 3.1 Update Document Numbering & Online Review Details
+  // 3.1 Update Document Numbering & Online Review Details (+ Auto-sync "จนท. ตรวจสอบแล้ว" on 100% Review)
   const handleUpdateDocDetails = (appId: string, updates: Partial<ResearchApplication>) => {
-    // 1. Persist to localStorage cache
+    const docTarget = applications.find((a) => a.id === appId);
+    const canSyncReviewWorkflow = currentRole === 'coordinator' || currentRole === 'admin';
+    const todayIso = new Date().toISOString().split('T')[0];
+
+    // 1. Persist ONLY document/publication metadata to localStorage cache (never cache workflow status/step)
     try {
       const existingCache = localStorage.getItem(`iram_doc_details_${appId}`);
       const prevParsed = existingCache ? JSON.parse(existingCache) : {};
-      localStorage.setItem(`iram_doc_details_${appId}`, JSON.stringify({ ...prevParsed, ...updates }));
+      const {
+        status: _prevStatus,
+        currentStep: _prevStep,
+        paymentStatus: _prevPay,
+        timeline: _prevTimeline,
+        ...cleanPrevCache
+      } = prevParsed || {};
+      const {
+        status: _uStatus,
+        currentStep: _uStep,
+        paymentStatus: _uPay,
+        timeline: _uTimeline,
+        ...cleanDocUpdates
+      } = updates;
+      localStorage.setItem(`iram_doc_details_${appId}`, JSON.stringify({ ...cleanPrevCache, ...cleanDocUpdates }));
     } catch (e) {
       console.warn('LocalStorage save error:', e);
     }
 
+    // 2. Automatically synchronize 12-step workflow when officer marks 100% review complete (or reverts back to draft review)
+    let workflowSyncUpdates: Partial<ResearchApplication> = {};
+    let autoVerifiedTransition = false;
+    let autoRevertedTransition = false;
+
+    if (canSyncReviewWorkflow && docTarget && docTarget.status !== 'draft' && docTarget.status !== 'trash') {
+      const prev19Step = normalizeWorkflowStep(docTarget.currentStep || 1);
+
+      if (updates.isOnlineReviewComplete === true && (prev19Step < 5 || docTarget.status === 'submitted')) {
+        const targetStep: WorkflowStepId = prev19Step < 5 ? 5 : prev19Step;
+        const reviewNote = 'เจ้าหน้าที่ตรวจเอกสารออนไลน์ครบ 100% ผ่านระบบจัดพิมพ์เอกสาร';
+        workflowSyncUpdates = {
+          status: 'staff_verified',
+          currentStep: targetStep,
+          coordinatorNotes: docTarget.coordinatorNotes || reviewNote,
+          timeline: rebuildTimelineForStep(docTarget.timeline, targetStep, reviewNote),
+        };
+        autoVerifiedTransition = true;
+      } else if (
+        updates.isOnlineReviewComplete === false &&
+        docTarget.status === 'staff_verified' &&
+        prev19Step <= 6
+      ) {
+        const revertStep: WorkflowStepId = 2;
+        const revertNote = 'สลับสถานะการตรวจเอกสารกลับเป็นอยู่ระหว่างตรวจ (ฉบับร่าง)';
+        workflowSyncUpdates = {
+          status: 'submitted',
+          currentStep: revertStep,
+          timeline: rebuildTimelineForStep(docTarget.timeline, revertStep, revertNote),
+        };
+        autoRevertedTransition = true;
+      }
+    }
+
+    const mergedUpdates: Partial<ResearchApplication> = {
+      ...updates,
+      ...workflowSyncUpdates,
+    };
+
     setApplications((prev) =>
       prev.map((app) => {
         if (app.id !== appId) return app;
-        const updated = {
+        const updated: ResearchApplication = {
           ...app,
-          ...updates,
-          updatedAt: new Date().toISOString().split('T')[0],
+          ...mergedUpdates,
+          updatedAt: todayIso,
         };
         if (printApp && printApp.id === appId) {
           setPrintApp(updated);
+        }
+        if (timelineApp && timelineApp.id === appId) {
+          setTimelineApp(updated);
         }
         return updated;
       })
     );
 
-    updateRewardApplicationInD1(appId, updates).catch(e => console.warn('D1 update doc details error:', e));
-    const docTarget = applications.find(a => a.id === appId);
+    updateRewardApplicationInD1(appId, mergedUpdates).catch((e) => {
+      console.warn('D1 update doc details error:', e);
+      showToast(`⚠️ บันทึกข้อมูลในหน้าจอแล้ว แต่ซิงก์เข้าฐานข้อมูล D1 ไม่สำเร็จ: ${e?.message || 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้'}`);
+    });
+
     logActivity(
-      'UPDATE_DOC_DETAILS',
+      autoVerifiedTransition ? 'ADVANCE_STEP' : autoRevertedTransition ? 'REVERT_STEP' : 'UPDATE_DOC_DETAILS',
       'REWARD_APPLICATION',
       docTarget?.trackingNo || appId,
-      `บันทึกข้อมูลเลขที่หนังสือราชการ/ตรวจออนไลน์: ${JSON.stringify(updates).slice(0, 200)}`
+      autoVerifiedTransition
+        ? `ตรวจเอกสารครบ 100% ในระบบจัดพิมพ์และอัปเดตสถานะเป็น จนท. ตรวจสอบแล้ว (3/12)`
+        : autoRevertedTransition
+        ? `สลับกลับจากตรวจครบ 100% เป็นสถานะอยู่ระหว่างตรวจ (1/12)`
+        : `บันทึกข้อมูลเลขที่หนังสือราชการ/ตรวจออนไลน์: ${JSON.stringify(updates).slice(0, 200)}`
     );
-    showToast('บันทึกข้อมูลเลขที่หนังสือราชการและวันที่เรียบร้อย');
+
+    if (autoVerifiedTransition && docTarget && docTarget.status === 'submitted') {
+      triggerLineMilestoneNotification(
+        { ...docTarget, ...mergedUpdates, currentStep: 5 },
+        'document_verified'
+      );
+    }
+
+    if (autoVerifiedTransition) {
+      showToast('✅ ยืนยันตรวจครบ 100% และบันทึกสถานะเป็น "จนท. ตรวจสอบแล้ว (3/12)" เรียบร้อยแล้ว');
+    } else if (autoRevertedTransition) {
+      showToast('สลับกลับเป็นสถานะ "อยู่ระหว่างตรวจ (ขั้นตอนที่ 1/12)" เรียบร้อยแล้ว');
+    } else {
+      showToast('บันทึกข้อมูลเลขที่หนังสือราชการและวันที่เรียบร้อย');
+    }
   };
 
   // 4. Advance or Revert timeline step by 1 action step
@@ -1540,6 +1646,22 @@ export default function App() {
       ? (target?.disbursementVoucherNo || `ฎีกา ${Math.floor(3000 + Math.random() * 1000)}/70`)
       : target?.disbursementVoucherNo;
     const updatedTimelineForD1 = target ? rebuildTimelineForStep(target.timeline, nextStep, note) : undefined;
+    const syncedOnlineReview =
+      nextStep <= 2
+        ? false
+        : nextStep >= 5
+        ? true
+        : target?.isOnlineReviewComplete;
+
+    if (syncedOnlineReview !== undefined) {
+      try {
+        const existingCache = localStorage.getItem(`iram_doc_details_${id}`);
+        if (existingCache) {
+          const parsed = JSON.parse(existingCache);
+          localStorage.setItem(`iram_doc_details_${id}`, JSON.stringify({ ...parsed, isOnlineReviewComplete: syncedOnlineReview }));
+        }
+      } catch {}
+    }
 
     setApplications((prev) =>
       prev.map((app) => {
@@ -1552,6 +1674,7 @@ export default function App() {
           ...app,
           currentStep: nextStep,
           status: newStatus,
+          ...(syncedOnlineReview !== undefined ? { isOnlineReviewComplete: syncedOnlineReview } : {}),
           paymentStatus: isNowPaid ? 'transferred' : (appWasPaid ? 'unpaid' : app.paymentStatus),
           paymentDate: isNowPaid
             ? (app.paymentDate || todayThai)
@@ -1572,6 +1695,7 @@ export default function App() {
       updateRewardApplicationInD1(id, {
         currentStep: nextStep,
         status: calcStatus,
+        ...(syncedOnlineReview !== undefined ? { isOnlineReviewComplete: syncedOnlineReview } : {}),
         paymentStatus: nextPaymentStatus,
         paymentDate: nextPaymentDate,
         disbursementVoucherNo: nextVoucherNo,
