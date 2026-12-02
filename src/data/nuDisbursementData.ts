@@ -1,4 +1,5 @@
 import { NuDisbursementRecord } from '../types';
+import { deduplicateNuDisbursementList, isSameNuDisbursementIdentity } from '../utils/nuDeduplicationUtils';
 
 export const INITIAL_NU_DISBURSEMENTS: NuDisbursementRecord[] = [
   {
@@ -3887,14 +3888,22 @@ export function upsertNuDisbursement(
   currentRecords: NuDisbursementRecord[],
   record: NuDisbursementRecord
 ): NuDisbursementRecord[] {
-  const idx = currentRecords.findIndex(r => r.id === record.id);
+  const idx = currentRecords.findIndex(
+    (r) => r.id === record.id || isSameNuDisbursementIdentity(r, record)
+  );
   let updated: NuDisbursementRecord[];
   if (idx >= 0) {
     updated = [...currentRecords];
-    updated[idx] = { ...record, updatedAt: new Date().toISOString().split('T')[0] };
+    updated[idx] = {
+      ...currentRecords[idx],
+      ...record,
+      id: currentRecords[idx].id,
+      updatedAt: new Date().toISOString().split('T')[0],
+    };
   } else {
     updated = [{ ...record, updatedAt: new Date().toISOString().split('T')[0] }, ...currentRecords];
   }
-  saveStoredNuDisbursements(updated);
-  return updated;
+  const deduped = deduplicateNuDisbursementList(updated);
+  saveStoredNuDisbursements(deduped);
+  return deduped;
 }

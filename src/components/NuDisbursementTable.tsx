@@ -18,12 +18,14 @@ import {
   Info,
   ArrowUpDown,
   ArrowUp,
-  ArrowDown
+  ArrowDown,
+  Trash2
 } from 'lucide-react';
 import { NuDisbursementRecord, ResearchApplication, UserProfile, UserRole } from '../types';
 import { NuEditModal } from './NuEditModal';
 import { NuImportModal } from './NuImportModal';
 import { isSameDepartment } from '../utils/permissionUtils';
+import { deduplicateNuDisbursementList } from '../utils/nuDeduplicationUtils';
 
 interface NuDisbursementTableProps {
   records: NuDisbursementRecord[];
@@ -31,6 +33,7 @@ interface NuDisbursementTableProps {
   currentUser: UserProfile | null;
   currentRole: UserRole;
   onUpdateRecord: (updated: NuDisbursementRecord) => void;
+  onDeleteRecord?: (record: NuDisbursementRecord) => void;
   onImportRecords: (newRecords: NuDisbursementRecord[]) => void;
   onOpenFacultyDoc?: (app: ResearchApplication) => void;
 }
@@ -41,6 +44,7 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
   currentUser,
   currentRole,
   onUpdateRecord,
+  onDeleteRecord,
   onImportRecords,
   onOpenFacultyDoc,
 }) => {
@@ -69,11 +73,15 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
 
   // สิทธิ์การนำเข้าและแก้ไขข้อมูล (Admin, Coordinator และ Dept Secretary สำหรับภาควิชาตนเอง)
   const canEdit = currentRole === 'admin' || currentRole === 'coordinator' || isDeptSecretary;
+  const canDelete = Boolean(onDeleteRecord) && (currentRole === 'admin' || currentRole === 'coordinator');
+
+  // Defensive deduplication guard so KPI cards and rows never double-count same-year duplicate entries
+  const uniqueRecords = useMemo(() => deduplicateNuDisbursementList(records), [records]);
 
   // Role Scoping: Researcher sees only their own articles; Dept Secretary sees own department; Admin/Coordinator/Executive/Finance see all
   const scopedRecords = useMemo(() => {
     if (!currentUser) return [];
-    if (canViewAll) return records;
+    if (canViewAll) return uniqueRecords;
 
     const myName = currentUser.name || '';
     const myFirstName = currentUser.firstNameTh || '';
@@ -87,11 +95,11 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
     };
 
     if (isDeptSecretary) {
-      return records.filter((r) => isSameDepartment(currentUser.department, r.department) || isMyOwn(r));
+      return uniqueRecords.filter((r) => isSameDepartment(currentUser.department, r.department) || isMyOwn(r));
     }
 
-    return records.filter(isMyOwn);
-  }, [records, currentUser, canViewAll, isDeptSecretary]);
+    return uniqueRecords.filter(isMyOwn);
+  }, [uniqueRecords, currentUser, canViewAll, isDeptSecretary]);
 
   // Search, Filter & Sort
   const filteredAndSortedRecords = useMemo(() => {
@@ -594,14 +602,34 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
                       </td>
                       {canEdit && (
                         <td className="py-2.5 px-3 text-center">
-                          <button
-                            type="button"
-                            onClick={() => setEditingRecord(r)}
-                            className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                            title="แก้ไข/ระบุวันอนุมัติ วันจ่ายเงิน และยอดเงิน มน."
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
+                          <div className="inline-flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setEditingRecord(r)}
+                              className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                              title="แก้ไข/ระบุวันอนุมัติ วันจ่ายเงิน และยอดเงิน มน."
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            {canDelete && onDeleteRecord && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `ยืนยันลบรายการติดตาม มน. ของ "${r.researcherName}"\nบทความ: ${r.articleTitle}\nออกจากฐานข้อมูลใช่หรือไม่?`
+                                    )
+                                  ) {
+                                    onDeleteRecord(r);
+                                  }
+                                }}
+                                className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                title="ลบรายการติดตาม มน. นี้ออกจากระบบ"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       )}
                     </tr>

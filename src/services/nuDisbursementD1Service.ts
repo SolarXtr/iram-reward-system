@@ -51,3 +51,34 @@ export async function updateNuDisbursementInD1(
   }
   return response.json();
 }
+
+export async function deleteNuDisbursementFromD1(id: string): Promise<{ status: string; id: string }> {
+  const response = await fetch(`${NU_DISB_API_BASE}/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: await buildRewardApiHeaders(),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.error || `Failed to delete NU disbursement in D1: ${response.status}`);
+  }
+  return response.json();
+}
+
+export async function deduplicateNuDisbursementsInD1(): Promise<{
+  status: string;
+  mergedGroups: number;
+  deletedCount: number;
+  totalBefore: number;
+  totalAfter: number;
+}> {
+  const response = await fetch(`${NU_DISB_API_BASE}/deduplicate`, {
+    method: 'POST',
+    headers: await buildRewardApiHeaders(true),
+    body: JSON.stringify({}),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.error || `Failed to deduplicate NU disbursements in D1: ${response.status}`);
+  }
+  return response.json();
+}

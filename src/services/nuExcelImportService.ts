@@ -1,4 +1,8 @@
 import { NuDisbursementRecord, ResearchApplication } from '../types';
+import {
+  buildDeterministicNuRecordId,
+  deduplicateNuDisbursementList,
+} from '../utils/nuDeduplicationUtils';
 
 export interface ParseResult {
   records: NuDisbursementRecord[];
@@ -121,7 +125,7 @@ export async function parseNuDisbursementExcel(
     const isPaid = status.includes('จ่ายเงินแล้ว');
 
     const rec: NuDisbursementRecord = {
-      id: 'nu-import-' + Date.now() + '-' + r + '-' + Math.random().toString(36).substring(2, 6),
+      id: buildDeterministicNuRecordId(parsedFiscalYear, matchedFacultyTrackingNo, articleTitle),
       researcherName: canonicalResearcherName || 'ไม่ระบุชื่อ',
       articleTitle: articleTitle || 'ไม่ระบุชื่อบทความ',
       department: department || 'คณะแพทยศาสตร์',
@@ -144,9 +148,11 @@ export async function parseNuDisbursementExcel(
     parsedRecords.push(rec);
   }
 
+  const dedupedRecords = deduplicateNuDisbursementList(parsedRecords);
+
   return {
-    records: parsedRecords,
-    matchedCount,
-    totalParsed: parsedRecords.length,
+    records: dedupedRecords,
+    matchedCount: dedupedRecords.filter((r) => Boolean(r.matchedFacultyTrackingNo)).length,
+    totalParsed: dedupedRecords.length,
   };
 }

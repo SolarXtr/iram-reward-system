@@ -79,8 +79,13 @@ import { recordAuditLog } from './services/auditLogService';
 import {
   fetchNuDisbursementsFromD1,
   bulkUpsertNuDisbursementsInD1,
-  updateNuDisbursementInD1
+  updateNuDisbursementInD1,
+  deleteNuDisbursementFromD1
 } from './services/nuDisbursementD1Service';
+import {
+  deduplicateNuDisbursementList,
+  isSameNuDisbursementIdentity
+} from './utils/nuDeduplicationUtils';
 import { ACTIVE_ROLE_STORAGE_KEY, UnauthorizedApiError } from './services/apiAuthHeaders';
 import { Bell, CheckCircle2, RotateCcw, LogOut, ShieldAlert } from 'lucide-react';
 
@@ -400,9 +405,14 @@ export default function App() {
   };
 
   // DRI NU Disbursement Tracking State (ม.นเรศวร) - Single Source of Truth on Cloudflare D1
-  const [nuDisbursements, setNuDisbursements] = useState<NuDisbursementRecord[]>(() => getStoredNuDisbursements());
+  const [rawNuDisbursements, setRawNuDisbursements] = useState<NuDisbursementRecord[]>(() =>
+    getStoredNuDisbursements()
+  );
+  const [nuDisbursements, setNuDisbursements] = useState<NuDisbursementRecord[]>(() =>
+    deduplicateNuDisbursementList(getStoredNuDisbursements())
+  );
 
-  // Sync NU Disbursements from Cloudflare D1 for authenticated users (with one-time safe migration from localStorage)
+  // Sync NU Disbursements strictly from Cloudflare D1 (never push stale localStorage rows back into D1 once D1 is populated)
   useEffect(() => {
     if (!currentUser) return;
 
@@ -414,34 +424,30 @@ export default function App() {
     fetchNuDisbursementsFromD1()
       .then(async (d1Records) => {
         if (cancelled) return;
-        const alreadyMigrated = localStorage.getItem(MIGRATION_FLAG) === 'true';
 
-        if ((d1Records.length === 0 || !alreadyMigrated) && (d1Records.length === 0 || canSyncNuToD1)) {
-          const localRecords = getStoredNuDisbursements();
-          // Merge D1 (priority) + any local-only records from this browser
-          const mergedMap = new Map<string, NuDisbursementRecord>();
-          for (const lr of localRecords) {
-            mergedMap.set(lr.id, lr);
-          }
-          for (const dr of d1Records) {
-            mergedMap.set(dr.id, dr);
-          }
-          const merged = Array.from(mergedMap.values());
-          setNuDisbursements(merged);
-          saveStoredNuDisbursements(merged);
+        if (d1Records.length === 0 && canSyncNuToD1) {
+          // Bootstrap ONLY when D1 table is completely empty
+          const cleanSeed = deduplicateNuDisbursementList(getStoredNuDisbursements());
+          setRawNuDisbursements(cleanSeed);
+          setNuDisbursements(cleanSeed);
+          saveStoredNuDisbursements(cleanSeed);
           try {
-            await bulkUpsertNuDisbursementsInD1(merged);
+            await bulkUpsertNuDisbursementsInD1(cleanSeed);
             localStorage.setItem(MIGRATION_FLAG, 'true');
           } catch (syncErr) {
-            console.warn('Initial NU disbursements D1 migration warning:', syncErr);
+            console.warn('Initial NU disbursements D1 seed warning:', syncErr);
           }
         } else {
-          setNuDisbursements(d1Records);
-          saveStoredNuDisbursements(d1Records);
+          // Cloudflare D1 is the Single Source of Truth
+          setRawNuDisbursements(d1Records);
+          const cleanD1 = deduplicateNuDisbursementList(d1Records);
+          setNuDisbursements(cleanD1);
+          saveStoredNuDisbursements(cleanD1);
+          localStorage.setItem(MIGRATION_FLAG, 'true');
         }
       })
       .catch((err) => {
-        console.warn('D1 NU disbursements fetch unavailable, using local cache:', err);
+        console.warn('D1 NU disbursements fetch unavailable, using deduplicated local cache:', err);
       });
 
     return () => {
@@ -450,36 +456,79 @@ export default function App() {
   }, [currentUser?.id]);
 
   const handleUpdateNuRecord = (updated: NuDisbursementRecord) => {
-    setNuDisbursements((prev) => upsertNuDisbursement(prev, updated));
-    updateNuDisbursementInD1(updated).catch((err) => {
-      console.warn('D1 update NU disbursement error:', err);
-    });
+    const existingMatch = nuDisbursements.find(
+      (r) => r.id === updated.id || isSameNuDisbursementIdentity(r, updated)
+    );
+    const canonicalRecord: NuDisbursementRecord = existingMatch
+      ? { ...existingMatch, ...updated, id: existingMatch.id }
+      : updated;
+
+    setNuDisbursements((prev) => upsertNuDisbursement(prev, canonicalRecord));
+    setRawNuDisbursements((prev) => upsertNuDisbursement(prev, canonicalRecord));
+    updateNuDisbursementInD1(canonicalRecord)
+      .then((res) => {
+        if (res?.id && res.id !== canonicalRecord.id) {
+          const syncedWithServerId = { ...canonicalRecord, id: res.id };
+          setNuDisbursements((prev) => upsertNuDisbursement(prev, syncedWithServerId));
+          setRawNuDisbursements((prev) => upsertNuDisbursement(prev, syncedWithServerId));
+        }
+      })
+      .catch((err) => {
+        console.warn('D1 update NU disbursement error:', err);
+      });
     logActivity(
       'UPDATE_NU_DISBURSEMENT',
       'NU_DISBURSEMENT',
-      updated.matchedFacultyTrackingNo || updated.id,
-      `อัปเดตข้อมูลเบิกจ่าย มน.: ${updated.researcherName} (${updated.status}, ยอดรวม ${(updated.totalAmount || 0).toLocaleString()} บาท)`
+      canonicalRecord.matchedFacultyTrackingNo || canonicalRecord.id,
+      `อัปเดตข้อมูลเบิกจ่าย มน.: ${canonicalRecord.researcherName} (${canonicalRecord.status}, ยอดรวม ${(canonicalRecord.totalAmount || 0).toLocaleString()} บาท)`
     );
-    showToast(`อัปเดตข้อมูลการเบิกจ่าย มน. (${updated.researcherName}) ลง D1 เรียบร้อยแล้ว`);
+    showToast(`อัปเดตข้อมูลการเบิกจ่าย มน. (${canonicalRecord.researcherName}) ลง D1 เรียบร้อยแล้ว`);
+  };
+
+  const handleDeleteNuRecord = (record: NuDisbursementRecord) => {
+    setNuDisbursements((prev) => {
+      const next = prev.filter((r) => r.id !== record.id);
+      saveStoredNuDisbursements(next);
+      return next;
+    });
+    setRawNuDisbursements((prev) => prev.filter((r) => r.id !== record.id));
+    deleteNuDisbursementFromD1(record.id).catch((err) => {
+      console.warn('D1 delete NU disbursement error:', err);
+      showToast(`⚠️ ลบรายการออกจาก D1 ไม่สำเร็จ: ${err.message}`);
+    });
+    logActivity(
+      'DELETE_NU_DISBURSEMENT',
+      'NU_DISBURSEMENT',
+      record.matchedFacultyTrackingNo || record.id,
+      `ลบรายการเบิกจ่าย มน.: ${record.researcherName} — "${record.articleTitle.slice(0, 80)}"`
+    );
+    showToast(`ลบรายการเบิกจ่าย มน. (${record.matchedFacultyTrackingNo || record.researcherName}) เรียบร้อยแล้ว`);
   };
 
   const handleImportNuRecords = (newRecords: NuDisbursementRecord[]) => {
+    const dedupedIncoming = deduplicateNuDisbursementList(newRecords);
     const recordsToSync: NuDisbursementRecord[] = [];
     setNuDisbursements((prev) => {
       const merged = [...prev];
-      for (const nr of newRecords) {
-        const idx = merged.findIndex(
-          m => m.id === nr.id || (m.articleTitle && nr.articleTitle && m.articleTitle.trim().toLowerCase() === nr.articleTitle.trim().toLowerCase())
-        );
+      for (const nr of dedupedIncoming) {
+        const idx = merged.findIndex((m) => isSameNuDisbursementIdentity(m, nr));
         if (idx >= 0) {
+          const existing = merged[idx];
+          const nextReward = existing.rewardAmount || nr.rewardAmount || 0;
+          const nextPage = existing.pageChargeAmount || nr.pageChargeAmount || 0;
           const updatedRec: NuDisbursementRecord = {
-            ...merged[idx],
+            ...existing,
             ...nr,
-            id: merged[idx].id, // preserve existing D1 primary key
-            rewardAmount: merged[idx].rewardAmount || nr.rewardAmount,
-            pageChargeAmount: merged[idx].pageChargeAmount || nr.pageChargeAmount,
-            totalAmount: (merged[idx].rewardAmount || nr.rewardAmount || 0) + (merged[idx].pageChargeAmount || nr.pageChargeAmount || 0),
-            updatedAt: new Date().toISOString().split('T')[0]
+            id: existing.id, // preserve existing D1 primary key
+            submissionDate: existing.submissionDate || nr.submissionDate,
+            approvedDate: nr.approvedDate || existing.approvedDate,
+            paymentDate: nr.paymentDate || existing.paymentDate,
+            nuDisbursementVoucherNo: nr.nuDisbursementVoucherNo || existing.nuDisbursementVoucherNo,
+            matchedFacultyTrackingNo: existing.matchedFacultyTrackingNo || nr.matchedFacultyTrackingNo,
+            rewardAmount: nextReward,
+            pageChargeAmount: nextPage,
+            totalAmount: nextReward + nextPage,
+            updatedAt: new Date().toISOString().split('T')[0],
           };
           merged[idx] = updatedRec;
           recordsToSync.push(updatedRec);
@@ -488,8 +537,10 @@ export default function App() {
           recordsToSync.push(nr);
         }
       }
-      saveStoredNuDisbursements(merged);
-      return merged;
+      const finalClean = deduplicateNuDisbursementList(merged);
+      saveStoredNuDisbursements(finalClean);
+      setRawNuDisbursements(finalClean);
+      return finalClean;
     });
     if (recordsToSync.length > 0) {
       bulkUpsertNuDisbursementsInD1(recordsToSync).catch((err) => {
@@ -499,10 +550,10 @@ export default function App() {
     logActivity(
       'IMPORT_NU_DISBURSEMENTS',
       'NU_DISBURSEMENT',
-      `import-${newRecords.length}`,
-      `นำเข้าข้อมูลการเบิกจ่ายจากระบบ มน. จำนวน ${newRecords.length} รายการ ลง Cloudflare D1`
+      `import-${dedupedIncoming.length}`,
+      `นำเข้าข้อมูลการเบิกจ่ายจากระบบ มน. จำนวน ${dedupedIncoming.length} รายการ ลง Cloudflare D1`
     );
-    showToast(`นำเข้าข้อมูลจากระบบ มน. ลง D1 สำเร็จ (${newRecords.length} รายการ)`);
+    showToast(`นำเข้าข้อมูลจากระบบ มน. ลง D1 สำเร็จ (${dedupedIncoming.length} รายการ)`);
   };
 
   // Audit Log Helper
@@ -1966,6 +2017,7 @@ export default function App() {
             currentRole={currentRole}
             nuDisbursements={nuDisbursements}
             onUpdateNuRecord={handleUpdateNuRecord}
+            onDeleteNuRecord={handleDeleteNuRecord}
             onImportNuRecords={handleImportNuRecords}
           />
         )}
@@ -2132,7 +2184,7 @@ export default function App() {
         {activeTab === 'data_health' && currentRole === 'admin' && !isGuest ? (
           <DataHealthView
             applications={applications}
-            nuDisbursements={nuDisbursements}
+            nuDisbursements={rawNuDisbursements}
             users={registeredUsers}
             onSaveApplication={handleSaveTableRow}
             onUpdateNuRecord={handleUpdateNuRecord}
@@ -2145,7 +2197,12 @@ export default function App() {
                 .catch(() => {});
               fetchNuDisbursementsFromD1()
                 .then((nuData) => {
-                  if (Array.isArray(nuData)) setNuDisbursements(nuData);
+                  if (Array.isArray(nuData)) {
+                    setRawNuDisbursements(nuData);
+                    const cleanNu = deduplicateNuDisbursementList(nuData);
+                    setNuDisbursements(cleanNu);
+                    saveStoredNuDisbursements(cleanNu);
+                  }
                 })
                 .catch(() => {});
             }}

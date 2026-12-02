@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { NuDisbursementRecord, ResearchApplication, ApplicationStatus } from '../types';
 import { UnifiedArticleRow } from './ArticleMasterTable';
+import { buildDeterministicNuRecordId } from '../utils/nuDeduplicationUtils';
 
 interface ArticleMasterEditModalProps {
   isOpen: boolean;
@@ -105,13 +106,13 @@ export const ArticleMasterEditModal: React.FC<ArticleMasterEditModalProps> = ({
       };
       onSaveNu(updatedNu);
     } else {
-      // Create new NU Record if none existed
+      // Create new NU Record if none existed (using deterministic ID so saving across browsers/days never duplicates)
       const createdNu: NuDisbursementRecord = {
-        id: `nu-auto-${Date.now()}`,
+        id: buildDeterministicNuRecordId(article.fiscalYear, article.facultyTrackingNo, article.articleTitle),
         researcherName: article.researcherName,
         articleTitle: article.articleTitle,
         department: article.department,
-        submissionDate: todayStr,
+        submissionDate: article.rawApp?.createdAt || todayStr,
         claimType: 'รางวัลการตีพิมพ์และ Page Charge',
         status: nuStatus,
         approvedDate: nuApprovedDate.trim() || undefined,

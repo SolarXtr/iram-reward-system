@@ -18,6 +18,8 @@ import { formatBaht } from '../data/regulations';
 import { evaluateApplicationSla } from '../utils/slaUtils';
 import { getStatusFor19Step, normalizeWorkflowStep, syncWorkflowFieldsForStatus } from '../data/workflow19Steps';
 import { reconcileRewardUserIdsInD1 } from '../services/rewardD1Service';
+import { deduplicateNuDisbursementsInD1 } from '../services/nuDisbursementD1Service';
+import { findDuplicateNuDisbursementGroups } from '../utils/nuDeduplicationUtils';
 
 interface DataHealthViewProps {
   applications: ResearchApplication[];
@@ -56,7 +58,30 @@ export const DataHealthView: React.FC<DataHealthViewProps> = ({
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<IssueCategory>('all');
   const [isReconcilingFk, setIsReconcilingFk] = useState(false);
+  const [isDeduplicatingNu, setIsDeduplicatingNu] = useState(false);
   const [fixingId, setFixingId] = useState<string | null>(null);
+
+  const duplicateNuGroups = useMemo(
+    () => findDuplicateNuDisbursementGroups(nuDisbursements),
+    [nuDisbursements]
+  );
+
+  const handleBulkDeduplicateNu = async () => {
+    try {
+      setIsDeduplicatingNu(true);
+      const res = await deduplicateNuDisbursementsInD1();
+      if (onShowAlert) {
+        onShowAlert(
+          `🧹 ยุบรวมรายการ มน. ซ้ำสำเร็จ ${res.mergedGroups} บทความ (ลบแถวซ้ำ ${res.deletedCount} แถว: ${res.totalBefore} → ${res.totalAfter} เรื่อง)`
+        );
+      }
+      if (onReloadApplications) onReloadApplications();
+    } catch (err: any) {
+      if (onShowAlert) onShowAlert(`⚠️ ยุบรวมรายการ มน. ไม่สำเร็จ: ${err.message}`);
+    } finally {
+      setIsDeduplicatingNu(false);
+    }
+  };
 
   const activeApps = useMemo(
     () => applications.filter((a) => a.status !== 'draft' && a.status !== 'trash'),
@@ -211,7 +236,23 @@ export const DataHealthView: React.FC<DataHealthViewProps> = ({
       }
     }
 
-    // 5. NU Disbursement vs Faculty Application Mismatches
+    // 5. NU Disbursement Duplicate Rows & Faculty Application Mismatches
+    for (const dup of duplicateNuGroups) {
+      const datesSummary = dup.records
+        .map((r) => `${r.submissionDate || '-'} (${r.status || '-'})`)
+        .join(' ↔ ');
+      list.push({
+        id: `nu-dup-${dup.key}`,
+        category: 'nu_mismatch',
+        severity: 'high',
+        trackingNo: dup.trackingNo || `FY${dup.fiscalYear}`,
+        title: `พบข้อมูลติดตาม มน. ซ้ำซ้อน ${dup.records.length} แถวในปีงบประมาณ ${dup.fiscalYear}`,
+        description: `บทความ: "${dup.articleTitle.slice(0, 75)}..." • รายการที่ซ้ำ: ${datesSummary} → ยุบรวมเป็นสถานะ "${dup.mergedPreview.status}"`,
+        fixLabel: 'ยุบรวมแถวซ้ำทั้งระบบ',
+        onFix: handleBulkDeduplicateNu,
+      });
+    }
+
     const appByTracking = new Map<string, ResearchApplication>();
     activeApps.forEach((a) => appByTracking.set(a.trackingNo.trim().toUpperCase(), a));
 
@@ -246,7 +287,7 @@ export const DataHealthView: React.FC<DataHealthViewProps> = ({
     }
 
     return list;
-  }, [activeApps, nuDisbursements, users, userByEmail, userById, onSaveApplication, onUpdateNuRecord]);
+  }, [activeApps, nuDisbursements, duplicateNuGroups, users, userByEmail, userById, onSaveApplication, onUpdateNuRecord]);
 
   const filteredIssues = useMemo(
     () => (selectedCategory === 'all' ? issues : issues.filter((i) => i.category === selectedCategory)),
@@ -299,6 +340,20 @@ export const DataHealthView: React.FC<DataHealthViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+          {duplicateNuGroups.length > 0 && (
+            <button
+              onClick={handleBulkDeduplicateNu}
+              disabled={isDeduplicatingNu}
+              className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-xl text-xs flex items-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-50"
+            >
+              <GitCompare className={`w-4 h-4 ${isDeduplicatingNu ? 'animate-spin' : ''}`} />
+              <span>
+                {isDeduplicatingNu
+                  ? 'กำลังยุบรวมรายการซ้ำ...'
+                  : `ยุบรวมรายการ มน. ซ้ำ (${duplicateNuGroups.length} เรื่อง)`}
+              </span>
+            </button>
+          )}
           <button
             onClick={handleBulkReconcileFk}
             disabled={isReconcilingFk}

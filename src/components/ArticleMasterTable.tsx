@@ -27,6 +27,7 @@ import {
   Pencil
 } from 'lucide-react';
 import { NuDisbursementRecord, ResearchApplication, UserProfile, UserRole } from '../types';
+import { deduplicateNuDisbursementList } from '../utils/nuDeduplicationUtils';
 import { formatBaht } from '../data/regulations';
 import { ArticleMasterEditModal } from './ArticleMasterEditModal';
 import { isSameDepartment } from '../utils/permissionUtils';
@@ -137,9 +138,10 @@ export const ArticleMasterTable: React.FC<ArticleMasterTableProps> = ({
   const allMergedArticles = useMemo<UnifiedArticleRow[]>(() => {
     const list: UnifiedArticleRow[] = [];
     const matchedAppIds = new Set<string>();
+    const cleanNuDisbursements = deduplicateNuDisbursementList(nuDisbursements);
 
-    // Step A: Process nuDisbursements records (Google Sheets aw68, aw69, ASPxGridView)
-    nuDisbursements.forEach((nuRec, idx) => {
+    // Step A: Process deduplicated nuDisbursements records (Google Sheets aw68, aw69, ASPxGridView, D1)
+    cleanNuDisbursements.forEach((nuRec, idx) => {
       const nuCleanTitle = normTitle(nuRec.articleTitle);
       
       // Attempt to find matching ResearchApplication

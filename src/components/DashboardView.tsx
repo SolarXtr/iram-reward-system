@@ -39,6 +39,7 @@ interface DashboardViewProps {
   currentRole?: UserRole;
   nuDisbursements?: NuDisbursementRecord[];
   onUpdateNuRecord?: (updated: NuDisbursementRecord) => void;
+  onDeleteNuRecord?: (record: NuDisbursementRecord) => void;
   onImportNuRecords?: (newRecords: NuDisbursementRecord[]) => void;
 }
 
@@ -56,6 +57,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   currentRole = 'researcher',
   nuDisbursements = [],
   onUpdateNuRecord,
+  onDeleteNuRecord,
   onImportNuRecords,
 }) => {
   const isGuest = !currentUser;
@@ -570,6 +572,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           currentUser={currentUser || null}
           currentRole={currentRole}
           onUpdateRecord={onUpdateNuRecord || (() => {})}
+          onDeleteRecord={onDeleteNuRecord}
           onImportRecords={onImportNuRecords || (() => {})}
           onOpenFacultyDoc={onPrintApplication}
         />
