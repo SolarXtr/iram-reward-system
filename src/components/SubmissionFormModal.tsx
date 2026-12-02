@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
   X, 
   FileText, 
@@ -65,6 +65,7 @@ interface SubmissionFormModalProps {
   currentRole?: UserRole;
   registeredUsers?: UserProfile[];
   initialData?: Partial<ResearchApplication> | null;
+  focusComplianceOnOpen?: boolean;
 }
 
 const DEPARTMENTS = [
@@ -170,7 +171,10 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
   currentRole,
   registeredUsers,
   initialData,
+  focusComplianceOnOpen = false,
 }) => {
+  const complianceSectionRef = useRef<HTMLDivElement | null>(null);
+  const pdpaSectionRef = useRef<HTMLDivElement | null>(null);
   // Active user profile (loaded from authentication / stored local profile)
   const activeUserProfile = useMemo(() => {
     return currentUser || getStoredUserProfile();
@@ -527,11 +531,32 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
         setPageChargeInput(initClaimedPageCharge > 0 ? formatPageChargeInput(initClaimedPageCharge) : '');
         setPageChargePaidDate(initialData.pageChargePaidDate || '');
 
-        setMedNuAffiliationDeclared(initialData.medNuAffiliationDeclared !== undefined ? Boolean(initialData.medNuAffiliationDeclared) : true);
-        setNotForGraduation(initialData.notForGraduation !== undefined ? Boolean(initialData.notForGraduation) : true);
-        setWithin24Months(initialData.within24Months !== undefined ? Boolean(initialData.within24Months) : true);
-        setNotPreviouslyClaimed(true);
-        setPdpaConsentAccepted(initialData.pdpaConsentAccepted !== undefined ? Boolean(initialData.pdpaConsentAccepted) : true);
+        const isDraftInit = initialData.status === 'draft' || initialData.status === 'trash' || !initialData.status;
+        setMedNuAffiliationDeclared(
+          initialData.medNuAffiliationDeclared !== undefined
+            ? Boolean(initialData.medNuAffiliationDeclared)
+            : !isDraftInit
+        );
+        setNotForGraduation(
+          initialData.notForGraduation !== undefined
+            ? Boolean(initialData.notForGraduation)
+            : !isDraftInit
+        );
+        setWithin24Months(
+          initialData.within24Months !== undefined
+            ? Boolean(initialData.within24Months)
+            : !isDraftInit
+        );
+        setNotPreviouslyClaimed(
+          initialData.notPreviouslyClaimed !== undefined
+            ? Boolean(initialData.notPreviouslyClaimed)
+            : !isDraftInit
+        );
+        setPdpaConsentAccepted(
+          initialData.pdpaConsentAccepted !== undefined
+            ? Boolean(initialData.pdpaConsentAccepted)
+            : !isDraftInit
+        );
       } else {
         const freshProfile = currentUser || getStoredUserProfile();
         if (freshProfile) {
@@ -556,6 +581,21 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
       }
     }
   }, [isOpen, initialData, currentUser]);
+
+  // Auto-scroll to Section 3 (Compliance) or Section 5 (PDPA) when redirected from QuotaPlannerView
+  useEffect(() => {
+    if (!isOpen || !focusComplianceOnOpen) return;
+    const timer = setTimeout(() => {
+      if (!allCompliant && complianceSectionRef.current) {
+        complianceSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (!pdpaConsentAccepted && pdpaSectionRef.current) {
+        pdpaSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (complianceSectionRef.current) {
+        complianceSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [isOpen, focusComplianceOnOpen]);
 
   // Dynamic calculation based on current inputs
   const calculation = useMemo(() => {
@@ -664,6 +704,7 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
       within24Months,
       notForGraduation,
       medNuAffiliationDeclared,
+      notPreviouslyClaimed,
       claimedRewardAmount: requestType === 'page_charge_only' ? 0 : calculation.rewardAmount,
       claimedPageChargeAmount: requestType === 'reward_only' ? 0 : claimedPageCharge,
       approvedPageChargeAmount: requestType === 'reward_only' ? 0 : calculation.approvedPageCharge,
@@ -790,6 +831,7 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
       within24Months,
       notForGraduation,
       medNuAffiliationDeclared,
+      notPreviouslyClaimed,
       claimedRewardAmount: requestType === 'page_charge_only' ? 0 : calculation.rewardAmount,
       claimedPageChargeAmount: requestType === 'reward_only' ? 0 : claimedPageCharge,
       approvedPageChargeAmount: requestType === 'reward_only' ? 0 : calculation.approvedPageCharge,
@@ -877,6 +919,19 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
 
         {/* Modal Scrollable Body */}
         <form onSubmit={handleSubmit} className="overflow-y-auto p-6 space-y-6 text-xs text-slate-800">
+
+          {/* Redirect Notice from Quota Planner when Compliance or PDPA is Incomplete */}
+          {focusComplianceOnOpen && (!allCompliant || !pdpaConsentAccepted) && (
+            <div className="p-4 bg-rose-50 border-l-4 border-rose-600 rounded-r-xl space-y-1.5 text-xs text-rose-950 shadow-xs animate-in fade-in">
+              <div className="flex items-center gap-2 font-bold text-rose-900 text-sm font-prompt">
+                <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
+                <span>กรุณาตรวจเช็คการรับรองคุณสมบัติผู้ขอรับทุนและการยินยอม PDPA ให้ครบถ้วนก่อนส่งคำขอ</span>
+              </div>
+              <p className="pl-7 text-rose-800 leading-relaxed">
+                รายการร่างนี้ยังยืนยัน <strong>การรับรองคุณสมบัติผู้ขอรับทุน ({complianceCount}/4 ข้อ ในหัวข้อที่ 3)</strong> หรือ <strong>การให้ความยินยอม PDPA Consent (หัวข้อที่ 5)</strong> ไม่ครบถ้วน กรุณาตรวจสอบและติ๊กยืนยันด้านล่างให้ครบทุกข้อ แล้วกดปุ่ม <strong>"ส่งเบิกคำขอนี้ทันที"</strong> (หรือกด <strong>"บันทึกอัปเดตร่างเตรียมเบิก"</strong> เพื่อบันทึกสถานะไว้ส่งภายหลัง)
+              </p>
+            </div>
+          )}
           
           {/* Return for Modification Alert Banner */}
           {Boolean(initialData?.coordinatorNotes) && (
@@ -1782,7 +1837,16 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
           </div>
 
           {/* Section 3: การรับรองคุณสมบัติตามระเบียบ (Mandatory Compliance) */}
-          <div className={`p-4 rounded-xl border space-y-2.5 ${allCompliant ? 'bg-emerald-50/50 border-emerald-200' : 'bg-slate-50 border-slate-200/80'}`}>
+          <div
+            ref={complianceSectionRef}
+            className={`p-4 rounded-xl border space-y-2.5 transition-all ${
+              allCompliant
+                ? 'bg-emerald-50/50 border-emerald-200'
+                : focusComplianceOnOpen
+                ? 'bg-rose-50/50 border-2 border-rose-400 ring-2 ring-rose-200'
+                : 'bg-slate-50 border-slate-200/80'
+            }`}
+          >
             <div className="font-bold text-slate-900 text-sm flex items-center justify-between border-b border-slate-200 pb-2 font-prompt">
               <div className="flex items-center gap-2">
                 <span className={`w-6 h-6 rounded-full text-white flex items-center justify-center text-xs ${allCompliant ? 'bg-emerald-600' : 'bg-blue-600'}`}>3</span>
@@ -1894,7 +1958,16 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
           </div>
 
           {/* Section 5: การให้ความยินยอมตาม พ.ร.บ. คุ้มครองข้อมูลส่วนบุคคล (PDPA Consent) */}
-          <div className={`p-4 rounded-xl border space-y-2.5 transition-colors ${pdpaConsentAccepted ? 'bg-emerald-50/70 border-emerald-200' : 'bg-rose-50/40 border-rose-200'}`}>
+          <div
+            ref={pdpaSectionRef}
+            className={`p-4 rounded-xl border space-y-2.5 transition-all ${
+              pdpaConsentAccepted
+                ? 'bg-emerald-50/70 border-emerald-200'
+                : focusComplianceOnOpen
+                ? 'bg-rose-50/60 border-2 border-rose-400 ring-2 ring-rose-200'
+                : 'bg-rose-50/40 border-rose-200'
+            }`}
+          >
             <div className="font-bold text-slate-900 text-sm flex items-center justify-between border-b border-current/20 pb-2 font-prompt">
               <div className="flex items-center gap-2">
                 <span className={`w-6 h-6 rounded-full text-white flex items-center justify-center text-xs font-bold ${pdpaConsentAccepted ? 'bg-emerald-700' : 'bg-rose-600'}`}>5</span>

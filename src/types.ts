@@ -139,6 +139,7 @@ export interface ResearchApplication {
   within24Months: boolean;
   notForGraduation: boolean;
   medNuAffiliationDeclared: boolean;
+  notPreviouslyClaimed?: boolean;
 
   // Financial Figures (Calculated & Claimed)
   claimedRewardAmount: number; // เงินรางวัลที่คำนวณได้

@@ -120,15 +120,29 @@ export async function fetchRewardApplicationsFromD1(fiscalYear?: number): Promis
       } else if (q === 'TCI_1' && db !== 'TCI Tier 1') {
         db = 'TCI Tier 1';
       }
+      const isDraftOrTrash = row.status === 'draft' || row.status === 'trash';
       return {
         ...row,
         database: db as any,
         databaseName: db as any,
         pdpaConsentAccepted: Boolean(row.pdpaConsentAccepted),
         isTier1Top10: Boolean(row.isTier1Top10),
-        within24Months: row.within24Months !== undefined ? Boolean(row.within24Months) : true,
-        notForGraduation: row.notForGraduation !== undefined ? Boolean(row.notForGraduation) : true,
-        medNuAffiliationDeclared: row.medNuAffiliationDeclared !== undefined ? Boolean(row.medNuAffiliationDeclared) : true,
+        within24Months:
+          row.within24Months !== undefined && row.within24Months !== null
+            ? Boolean(row.within24Months)
+            : !isDraftOrTrash,
+        notForGraduation:
+          row.notForGraduation !== undefined && row.notForGraduation !== null
+            ? Boolean(row.notForGraduation)
+            : !isDraftOrTrash,
+        medNuAffiliationDeclared:
+          row.medNuAffiliationDeclared !== undefined && row.medNuAffiliationDeclared !== null
+            ? Boolean(row.medNuAffiliationDeclared)
+            : !isDraftOrTrash,
+        notPreviouslyClaimed:
+          row.notPreviouslyClaimed !== undefined && row.notPreviouslyClaimed !== null
+            ? Boolean(row.notPreviouslyClaimed)
+            : !isDraftOrTrash,
       };
     });
     return mapped as ResearchApplication[];

@@ -32,6 +32,10 @@ import {
   resolveApplicationFiscalYear,
   resolveNuFiscalYear
 } from '../data/regulations';
+import {
+  DraftComplianceCheckResult,
+  validateDraftReadinessForSubmission,
+} from '../utils/draftComplianceUtils';
 
 interface QuotaPlannerViewProps {
   applications: ResearchApplication[];
@@ -40,6 +44,7 @@ interface QuotaPlannerViewProps {
   currentRole?: UserRole;
   onOpenNewSubmission: () => void;
   onEditDraft: (draftApp: ResearchApplication) => void;
+  onEditDraftForCompliance?: (draftApp: ResearchApplication) => void;
   onSubmitDraft: (draftApp: ResearchApplication) => void;
   onSubmitSelectedDrafts: (draftApps: ResearchApplication[]) => void;
   onDeleteDraft: (id: string) => void;
@@ -56,6 +61,7 @@ export const QuotaPlannerView: React.FC<QuotaPlannerViewProps> = ({
   currentRole = 'researcher',
   onOpenNewSubmission,
   onEditDraft,
+  onEditDraftForCompliance,
   onSubmitDraft,
   onSubmitSelectedDrafts,
   onDeleteDraft,
@@ -71,6 +77,47 @@ export const QuotaPlannerView: React.FC<QuotaPlannerViewProps> = ({
   const [plannerTab, setPlannerTab] = useState<'drafts' | 'trash'>('drafts');
   const [draftToDelete, setDraftToDelete] = useState<ResearchApplication | null>(null);
   const [draftToPermanentDelete, setDraftToPermanentDelete] = useState<ResearchApplication | null>(null);
+  const [incompleteComplianceAlert, setIncompleteComplianceAlert] = useState<{
+    mode: 'single' | 'bulk';
+    items: Array<{ draft: ResearchApplication; check: DraftComplianceCheckResult }>;
+  } | null>(null);
+
+  const openFormForComplianceCheck = (draft: ResearchApplication) => {
+    setIncompleteComplianceAlert(null);
+    if (onEditDraftForCompliance) {
+      onEditDraftForCompliance(draft);
+    } else {
+      onEditDraft(draft);
+    }
+  };
+
+  const handleAttemptSubmitSingle = (draft: ResearchApplication) => {
+    const check = validateDraftReadinessForSubmission(draft);
+    if (!check.isReady) {
+      setIncompleteComplianceAlert({
+        mode: 'single',
+        items: [{ draft, check }],
+      });
+      return;
+    }
+    onSubmitDraft(draft);
+  };
+
+  const handleAttemptSubmitSelected = (draftList: ResearchApplication[]) => {
+    const incompleteItems = draftList
+      .map((draft) => ({ draft, check: validateDraftReadinessForSubmission(draft) }))
+      .filter((item) => !item.check.isReady);
+
+    if (incompleteItems.length > 0) {
+      setIncompleteComplianceAlert({
+        mode: 'bulk',
+        items: incompleteItems,
+      });
+      return;
+    }
+    onSubmitSelectedDrafts(draftList);
+    setSelectedDraftIds(new Set());
+  };
 
   // Discover available fiscal years across applications and DRI NU records
   const availableFiscalYears = useMemo(() => {
@@ -723,7 +770,7 @@ export const QuotaPlannerView: React.FC<QuotaPlannerViewProps> = ({
 
             {selectedDraftIds.size > 0 && (
               <button
-                onClick={() => onSubmitSelectedDrafts(selectedDraftsList)}
+                onClick={() => handleAttemptSubmitSelected(selectedDraftsList)}
                 disabled={isSelectedExceedingQuota}
                 className={`px-4 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-md ${
                   isSelectedExceedingQuota
@@ -916,6 +963,38 @@ export const QuotaPlannerView: React.FC<QuotaPlannerViewProps> = ({
                             </div>
                           );
                         })()}
+                        {/* Qualification (4 items) & PDPA Consent Readiness Badge */}
+                        {(() => {
+                          const readiness = validateDraftReadinessForSubmission(draft);
+                          if (readiness.isReady) {
+                            return (
+                              <div className="mt-1.5 flex items-center gap-1.5">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-teal-50 text-teal-800 border border-teal-200">
+                                  <ShieldCheck className="w-3 h-3 text-teal-600" />
+                                  <span>รับรองคุณสมบัติครบ 4/4 & ยินยอม PDPA พร้อมส่งเบิก</span>
+                                </span>
+                              </div>
+                            );
+                          }
+                          return (
+                            <div className="mt-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openFormForComplianceCheck(draft)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300 transition-colors cursor-pointer"
+                                title="คลิกเพื่อเปิดแบบฟอร์มไปยืนยันการรับรองคุณสมบัติผู้ขอรับทุนและการยินยอม PDPA ให้ครบถ้วน"
+                              >
+                                <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" />
+                                <span>
+                                  ยังไม่ครบ: คุณสมบัติ {readiness.complianceCount}/4
+                                  {readiness.missingPdpa ? ' • ยังไม่ยินยอม PDPA' : ''}
+                                  {readiness.missingBasicFields.length > 0 ? ` • ขาด${readiness.missingBasicFields[0]}` : ''}
+                                  {' '}(คลิกตรวจเช็ค)
+                                </span>
+                              </button>
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       {/* Quartile Badge */}
@@ -972,13 +1051,21 @@ export const QuotaPlannerView: React.FC<QuotaPlannerViewProps> = ({
                             <div className="flex items-center justify-center gap-1.5">
                               {/* Submit Now */}
                               <button
-                                onClick={() => canEditThisDraft && onSubmitDraft(draft)}
+                                onClick={() => canEditThisDraft && handleAttemptSubmitSingle(draft)}
                                 disabled={!canEditThisDraft}
-                                title={canEditThisDraft ? "ส่งคำขอออนไลน์เข้าระบบตรวจเอกสารทันที" : "นักวิจัยสามารถส่งคำขอได้เฉพาะของตนเองเท่านั้น"}
+                                title={
+                                  !canEditThisDraft
+                                    ? "นักวิจัยสามารถส่งคำขอได้เฉพาะของตนเองเท่านั้น"
+                                    : validateDraftReadinessForSubmission(draft).isReady
+                                    ? "ส่งคำขอออนไลน์เข้าระบบตรวจเอกสารทันที"
+                                    : "ต้องรับรองคุณสมบัติผู้ขอรับทุนและให้ความยินยอม PDPA ให้ครบถ้วนก่อนส่งเบิก (คลิกเพื่อตรวจสอบ)"
+                                }
                                 className={`p-1.5 rounded-lg border transition-colors ${
-                                  canEditThisDraft 
+                                  !canEditThisDraft
+                                    ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-50'
+                                    : validateDraftReadinessForSubmission(draft).isReady
                                     ? 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200 cursor-pointer'
-                                    : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-50'
+                                    : 'bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-300 cursor-pointer'
                                 }`}
                               >
                                 <Send className="w-3.5 h-3.5" />
@@ -1266,6 +1353,109 @@ export const QuotaPlannerView: React.FC<QuotaPlannerViewProps> = ({
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>ลบออกจากระบบถาวร</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Incomplete Qualification & PDPA Consent Warning Modal */}
+      {incompleteComplianceAlert && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="bg-white rounded-2xl max-w-xl w-full max-h-[88vh] flex flex-col shadow-2xl border border-rose-200 overflow-hidden">
+            <div className="bg-gradient-to-r from-rose-700 to-amber-700 px-6 py-4 text-white flex items-center gap-3 shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-6 h-6 text-amber-200" />
+              </div>
+              <div>
+                <h3 className="font-bold font-prompt text-base">
+                  ไม่สามารถส่งคำขอได้ — ข้อมูลการรับรองคุณสมบัติ / PDPA ยังไม่ครบถ้วน
+                </h3>
+                <p className="text-xs text-rose-100 mt-0.5">
+                  กรุณาย้อนกลับไปหน้าแบบฟอร์มเพื่อตรวจสอบและติ๊กยืนยันให้ครบทุกข้อก่อนส่งบันทึกคำขอ
+                </p>
+              </div>
+            </div>
+
+            <div className="overflow-y-auto p-5 space-y-4 text-xs text-slate-800">
+              {incompleteComplianceAlert.mode === 'bulk' && (
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 font-medium">
+                  ตรวจพบรายการที่ยังยืนยันคุณสมบัติหรือให้ความยินยอม PDPA ไม่ครบถ้วน จำนวน{' '}
+                  <strong>{incompleteComplianceAlert.items.length} เรื่อง</strong> จากรายการที่เลือกส่งเบิก
+                </div>
+              )}
+
+              <div className="space-y-3">
+                {incompleteComplianceAlert.items.map(({ draft, check }) => (
+                  <div
+                    key={draft.id}
+                    className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="font-bold text-slate-900 font-prompt leading-snug">
+                        {draft.articleTitle || 'ไม่ระบุชื่อบทความ'}
+                      </div>
+                      {incompleteComplianceAlert.items.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => openFormForComplianceCheck(draft)}
+                          className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-semibold shrink-0 flex items-center gap-1 cursor-pointer"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          <span>เปิดแบบฟอร์มนี้</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {check.missingQualifications.length > 0 && (
+                      <div className="space-y-1">
+                        <div className="font-semibold text-rose-800 flex items-center gap-1.5">
+                          <span>• ยังไม่ได้รับรองคุณสมบัติผู้ขอรับทุน (ยืนยันแล้ว {check.complianceCount}/4 ข้อ):</span>
+                        </div>
+                        <ul className="list-disc list-inside pl-2 space-y-0.5 text-[11px] text-slate-700">
+                          {check.missingQualifications.map((q, i) => (
+                            <li key={i}>{q}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {check.missingPdpa && (
+                      <div className="font-semibold text-rose-800 flex items-center gap-1.5">
+                        <span>• ยังไม่ได้ติ๊กให้ความยินยอมคุ้มครองข้อมูลส่วนบุคคล (PDPA Consent ในหัวข้อที่ 5)</span>
+                      </div>
+                    )}
+
+                    {check.missingBasicFields.length > 0 && (
+                      <div className="font-semibold text-amber-800">
+                        • ข้อมูลบังคับที่ยังว่าง: {check.missingBasicFields.join(', ')}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIncompleteComplianceAlert(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70 transition-colors cursor-pointer"
+              >
+                ปิดหน้าต่าง
+              </button>
+              <button
+                type="button"
+                onClick={() => openFormForComplianceCheck(incompleteComplianceAlert.items[0].draft)}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold bg-blue-700 hover:bg-blue-800 text-white shadow-md transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>
+                  {incompleteComplianceAlert.items.length > 1
+                    ? 'ย้อนกลับไปหน้าแบบฟอร์ม (ตรวจเช็ครายการแรก)'
+                    : 'ย้อนกลับไปหน้าแบบฟอร์มเพื่อตรวจเช็คให้ครบถ้วน'}
+                </span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>

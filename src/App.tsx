@@ -73,6 +73,7 @@ import {
   deleteUserFromD1
 } from './services/userService';
 import { isSameDepartment, isResearcherOnlyUser } from './utils/permissionUtils';
+import { validateDraftReadinessForSubmission } from './utils/draftComplianceUtils';
 import { trackPageView } from './services/analyticsService';
 import { recordAuditLog } from './services/auditLogService';
 import {
@@ -137,6 +138,7 @@ export default function App() {
   const [printApp, setPrintApp] = useState<ResearchApplication | null>(null);
   const [paymentApp, setPaymentApp] = useState<ResearchApplication | null>(null);
   const [editingDraftApp, setEditingDraftApp] = useState<ResearchApplication | null>(null);
+  const [focusComplianceOnOpen, setFocusComplianceOnOpen] = useState(false);
   const [isLoadingD1, setIsLoadingD1] = useState(false);
   const [publicRewardSummary, setPublicRewardSummary] = useState<PublicRewardSummary | null>(null);
   const [isLoadingPublicSummary, setIsLoadingPublicSummary] = useState(false);
@@ -874,8 +876,8 @@ export default function App() {
       bankName: targetBankName,
       bankAccountNo: targetBankAccountNo,
       idCardNo: targetIdCardNo,
-      pdpaConsentAccepted: true,
-      pdpaConsentDate: today,
+      pdpaConsentAccepted: !isActuallyDraft,
+      pdpaConsentDate: isActuallyDraft ? undefined : today,
       requestType: 'both',
       articleTitle: '',
       journalName: '',
@@ -885,9 +887,10 @@ export default function App() {
       authorRole: 'first_author',
       articleType: 'research_article',
       publishedDate: today,
-      within24Months: true,
-      notForGraduation: true,
-      medNuAffiliationDeclared: true,
+      within24Months: !isActuallyDraft,
+      notForGraduation: !isActuallyDraft,
+      medNuAffiliationDeclared: !isActuallyDraft,
+      notPreviouslyClaimed: !isActuallyDraft,
       claimedRewardAmount: 0,
       claimedPageChargeAmount: 0,
       approvedPageChargeAmount: 0,
@@ -921,6 +924,7 @@ export default function App() {
 
     setIsSubmissionModalOpen(false);
     setEditingDraftApp(null);
+    setFocusComplianceOnOpen(false);
 
     // Automatically persist bank info and citizen ID back to researcher's profile in D1 & registeredUsers
     if (targetEmail && (targetBankAccountNo || targetIdCardNo || targetPhone)) {
@@ -1014,7 +1018,7 @@ export default function App() {
   };
 
   // Draft Management Handlers
-  const handleEditDraft = (draftApp: ResearchApplication) => {
+  const handleEditDraft = (draftApp: ResearchApplication, shouldFocusCompliance = false) => {
     // Researchers can only edit their own draft applications
     if (currentRole === 'researcher') {
       const isMine =
@@ -1032,6 +1036,7 @@ export default function App() {
         return;
       }
     }
+    setFocusComplianceOnOpen(shouldFocusCompliance);
     setEditingDraftApp(draftApp);
     setIsSubmissionModalOpen(true);
   };
@@ -1117,6 +1122,13 @@ export default function App() {
   };
 
   const handleSubmitDraft = (draftApp: ResearchApplication) => {
+    const readiness = validateDraftReadinessForSubmission(draftApp);
+    if (!readiness.isReady) {
+      showToast('⚠️ กรุณายืนยันการรับรองคุณสมบัติผู้ขอรับทุนให้ครบทั้ง 4 ข้อ และให้ความยินยอม PDPA ก่อนส่งคำขอ');
+      handleEditDraft(draftApp, true);
+      return;
+    }
+
     const today = new Date().toISOString().split('T')[0];
     // Convert DRAFT tracking number to official sequential tracking number
     const targetTrackingNo =
@@ -1165,6 +1177,13 @@ export default function App() {
 
   const handleSubmitSelectedDrafts = (draftApps: ResearchApplication[]) => {
     if (draftApps.length === 0) return;
+    const firstIncomplete = draftApps.find((d) => !validateDraftReadinessForSubmission(d).isReady);
+    if (firstIncomplete) {
+      showToast('⚠️ พบรายการที่ยังรับรองคุณสมบัติหรือให้ความยินยอม PDPA ไม่ครบถ้วน กรุณาตรวจเช็คในแบบฟอร์มก่อนส่งคำขอ');
+      handleEditDraft(firstIncomplete, true);
+      return;
+    }
+
     const today = new Date().toISOString().split('T')[0];
     let currentTrackingList = applications.map((a) => a.trackingNo);
 
@@ -1835,7 +1854,8 @@ export default function App() {
             currentUser={currentUser}
             currentRole={currentRole}
             onOpenNewSubmission={handleOpenNewSubmission}
-            onEditDraft={handleEditDraft}
+            onEditDraft={(draft) => handleEditDraft(draft, false)}
+            onEditDraftForCompliance={(draft) => handleEditDraft(draft, true)}
             onSubmitDraft={handleSubmitDraft}
             onSubmitSelectedDrafts={handleSubmitSelectedDrafts}
             onDeleteDraft={handleSoftDeleteDraft}
@@ -2097,6 +2117,7 @@ export default function App() {
             currentRole={currentRole}
             registeredUsers={registeredUsers}
             initialData={editingDraftApp}
+            focusComplianceOnOpen={focusComplianceOnOpen}
           />
         )}
 
