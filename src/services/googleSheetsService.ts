@@ -108,7 +108,6 @@ export async function submitApplicationToGoogleSheets(
       department: app.department,
       phone: app.phone,
       email: app.email,
-      bankAccountNo: app.bankAccountNo,
       articleTitle: app.articleTitle,
       journalName: app.journalName,
       journalScope: app.journalScope,

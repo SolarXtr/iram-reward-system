@@ -126,9 +126,6 @@ export const INITIAL_APPLICATIONS: ResearchApplication[] = [
     department: 'ภาควิชาศัลยศาสตร์',
     phone: '5535',
     email: 'sommaiv@nu.ac.th',
-    bankName: 'ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร',
-    bankAccountNo: '346-1-00188-2',
-    idCardNo: '1-6500-00214-55-1',
     pdpaConsentAccepted: true,
     pdpaConsentDate: '2026-01-26 09:30',
 
@@ -187,7 +184,7 @@ export const INITIAL_APPLICATIONS: ResearchApplication[] = [
         '2026-03-23',
         '2026-03-23',
       ][idx],
-      notes: idx === 9 ? 'โอนเงินบัญชีกรุงศรี 346-1-00188-2 เรียบร้อย (ฎีกา 3606/69)' : undefined,
+      notes: idx === 9 ? 'โอนเงินตามสำเนาหน้าบัญชีธนาคารเรียบร้อย (ฎีกา 3606/69)' : undefined,
     })),
 
     attachments: [
@@ -255,9 +252,6 @@ export const INITIAL_APPLICATIONS: ResearchApplication[] = [
     department: 'ภาควิชาอายุรศาสตร์',
     phone: '5540',
     email: 'supawadees@nu.ac.th',
-    bankName: 'ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร',
-    bankAccountNo: '346-1-00204-9',
-    idCardNo: '1-6500-00188-72-4',
     pdpaConsentAccepted: true,
     pdpaConsentDate: '2026-02-10 10:15',
 
@@ -338,9 +332,6 @@ export const INITIAL_APPLICATIONS: ResearchApplication[] = [
     department: 'ภาควิชากุมารเวชศาสตร์',
     phone: '5562',
     email: 'pattarapholw@nu.ac.th',
-    bankName: 'ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร',
-    bankAccountNo: '346-1-00910-3',
-    idCardNo: '1-6500-00391-10-8',
     pdpaConsentAccepted: true,
     pdpaConsentDate: '2026-03-01 11:20',
 
@@ -408,9 +399,6 @@ export const INITIAL_APPLICATIONS: ResearchApplication[] = [
     department: 'ภาควิชาพยาธิวิทยา',
     phone: '5570',
     email: 'napassawanr@nu.ac.th',
-    bankName: 'ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร',
-    bankAccountNo: '346-1-00219-5',
-    idCardNo: '1-6500-00451-22-3',
     pdpaConsentAccepted: true,
     pdpaConsentDate: '2026-03-11 14:05',
 
@@ -472,9 +460,6 @@ export const INITIAL_APPLICATIONS: ResearchApplication[] = [
     department: 'ภาควิชาออร์โธปิดิกส์',
     phone: '5520',
     email: 'vorapojt@nu.ac.th',
-    bankName: 'ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร',
-    bankAccountNo: '346-1-00109-1',
-    idCardNo: '1-6500-00102-19-9',
     pdpaConsentAccepted: true,
     pdpaConsentDate: '2025-12-18 08:45',
 
@@ -533,9 +518,6 @@ export const INITIAL_APPLICATIONS: ResearchApplication[] = [
     department: 'งานวิจัย คณะแพทยศาสตร์',
     phone: '5588',
     email: 'tinnakornh@nu.ac.th',
-    bankName: 'ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร',
-    bankAccountNo: '346-1-00888-9',
-    idCardNo: '1-6500-00888-99-0',
     pdpaConsentAccepted: true,
     pdpaConsentDate: '2026-03-14 09:00',
 

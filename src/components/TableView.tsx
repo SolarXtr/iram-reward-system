@@ -374,19 +374,6 @@ export const TableView: React.FC<TableViewProps> = ({
           </div>
 
           <button
-            onClick={() => setMaskSensitiveData(!maskSensitiveData)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors shrink-0 ${
-              maskSensitiveData
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
-                : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
-            }`}
-            title="สลับโหมดพรางข้อมูลอ่อนไหวตาม พ.ร.บ. คุ้มครองข้อมูลส่วนบุคคล (PDPA)"
-          >
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>{maskSensitiveData ? 'PDPA Mask: เปิด (ซ่อนเลขบัญชี)' : 'PDPA Mask: ปิด (แสดงเต็ม)'}</span>
-          </button>
-
-          <button
             onClick={exportToCsv}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium border border-slate-200 transition-colors shrink-0 cursor-pointer"
             title="ส่งออกเป็นไฟล์ CSV สำหรับ Google Sheets / Excel"
@@ -437,7 +424,7 @@ export const TableView: React.FC<TableViewProps> = ({
                 <th className="px-3 py-3 text-right">เงินรางวัล</th>
                 <th className="px-3 py-3 text-right">ค่าตีพิมพ์</th>
                 <th className="px-3 py-3 text-right">รวมเงิน (บาท)</th>
-                <th className="px-3 py-3 text-left">บัญชีรับโอน / เลขฎีกา</th>
+                <th className="px-3 py-3 text-left">เลขที่ฎีกาเบิกเงิน</th>
                 <th className="px-3 py-3 text-center">สถานะ</th>
                 <th className="px-3 py-3 text-center">การจัดการ</th>
               </tr>
@@ -665,35 +652,24 @@ export const TableView: React.FC<TableViewProps> = ({
                           : formatBaht(app.totalClaimedAmount)}
                       </td>
 
-                      {/* Col 8: Bank & Voucher */}
+                      {/* Col 8: Voucher */}
                       <td className="px-3 py-3 whitespace-nowrap">
                         {isEditing && canEditFinance ? (
-                          <div className="space-y-1">
-                            <input
-                              type="text"
-                              placeholder="xxx-x-xxxxx-x"
-                              maxLength={13}
-                              value={editForm.bankAccountNo || ''}
-                              onChange={(e) => setEditForm({ ...editForm, bankAccountNo: formatKrungsriAccountNo(e.target.value) })}
-                              className="px-1.5 py-0.5 border border-blue-400 rounded text-xs font-mono w-28 block"
-                            />
-                            <input
-                              type="text"
-                              placeholder="เลขฎีกาเบิกเงิน"
-                              value={editForm.disbursementVoucherNo || ''}
-                              onChange={(e) => setEditForm({ ...editForm, disbursementVoucherNo: e.target.value })}
-                              className="px-1.5 py-0.5 border border-blue-400 rounded text-xs font-mono w-28 block"
-                            />
-                          </div>
+                          <input
+                            type="text"
+                            placeholder="เลขฎีกาเบิกเงิน"
+                            value={editForm.disbursementVoucherNo || ''}
+                            onChange={(e) => setEditForm({ ...editForm, disbursementVoucherNo: e.target.value })}
+                            className="px-1.5 py-0.5 border border-blue-400 rounded text-xs font-mono w-28 block"
+                          />
                         ) : (
                           <>
-                            <div className="font-mono text-[11px] text-slate-700">
-                              {maskSensitiveData ? maskBankAccountNo(app.bankAccountNo) : app.bankAccountNo}
-                            </div>
-                            {app.disbursementVoucherNo && (
-                              <span className="inline-block mt-0.5 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
+                            {app.disbursementVoucherNo ? (
+                              <span className="inline-block text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 font-mono">
                                 {app.disbursementVoucherNo}
                               </span>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">-</span>
                             )}
                             {isEditing && !canEditFinance && (
                               <span className="text-[9px] text-slate-400 flex items-center gap-0.5 mt-0.5">

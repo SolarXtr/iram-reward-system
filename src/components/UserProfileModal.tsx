@@ -18,14 +18,7 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { UserProfile } from '../types';
-import { 
-  formatThaiCitizenId, 
-  formatKrungsriAccountNo, 
-  maskThaiCitizenId, 
-  maskBankAccountNo,
-  THAI_BANKS
-} from '../data/regulations';
-import { getStoredUsersRegistry, MOCK_NU_USERS } from '../data/userProfile';
+import { getStoredUsersRegistry, stripDeprecatedUserPii } from '../data/userProfile';
 
 interface UserProfileModalProps {
   currentUser: UserProfile;
@@ -53,9 +46,6 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     department: '',
     phone: '',
     email: '',
-    bankName: 'ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร',
-    bankAccountNo: '',
-    idCardNo: '',
     role: 'researcher',
     isNuAccount: true,
   };
@@ -63,8 +53,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const isRealAdmin = safeUser.role === 'admin' || (safeUser.roles && safeUser.roles.includes('admin'));
   const canSwitchAccount = isRealAdmin || Boolean(impersonatorAdmin);
   const accountList = (users && users.length > 0) ? users : getStoredUsersRegistry();
-  const [formData, setFormData] = useState<UserProfile>({ ...safeUser });
-  const [showSensitiveData, setShowSensitiveData] = useState(false);
+  const [formData, setFormData] = useState<UserProfile>({ ...stripDeprecatedUserPii(safeUser) });
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -72,12 +61,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   // Synchronize formData whenever currentUser prop updates
   useEffect(() => {
     if (currentUser) {
-      setFormData({
-        ...currentUser,
-        bankName: currentUser.bankName || 'ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร',
-        bankAccountNo: formatKrungsriAccountNo(currentUser.bankAccountNo),
-        idCardNo: formatThaiCitizenId(currentUser.idCardNo),
-      });
+      setFormData(stripDeprecatedUserPii(currentUser));
     }
   }, [currentUser]);
 
@@ -333,121 +317,21 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             </div>
           </div>
 
-          {/* Sensitive Financial & ID Data with PDPA Masking */}
-          <div className="p-4 bg-amber-50/50 rounded-xl border border-amber-200/80 space-y-3">
-            <div className="flex items-center justify-between border-b border-amber-200/60 pb-2">
-              <div className="flex items-center gap-2">
-                <Lock className="w-4 h-4 text-amber-700" />
-                <span className="font-bold text-amber-950 text-xs font-prompt">
-                  ข้อมูลอ่อนไหวตามระเบียบการเบิกจ่าย (PDPA Protected Information)
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowSensitiveData(!showSensitiveData)}
-                className="flex items-center gap-1.5 text-blue-700 hover:text-blue-900 font-medium text-[11px] bg-white px-2.5 py-1 rounded border border-blue-200 shadow-xs"
-              >
-                {showSensitiveData ? (
-                  <>
-                    <EyeOff className="w-3.5 h-3.5" />
-                    <span>ซ่อนข้อมูล (Mask)</span>
-                  </>
-                ) : (
-                  <>
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>แสดงข้อมูลจริง (Unmask)</span>
-                  </>
-                )}
-              </button>
+          {/* PDPA Data Minimization Governance Statement */}
+          <div className="p-3.5 bg-emerald-50/60 rounded-xl border border-emerald-200 text-slate-700 space-y-1.5">
+            <div className="flex items-center gap-1.5 font-bold text-emerald-950 text-[11px]">
+              <FileCheck className="w-3.5 h-3.5 text-emerald-700" />
+              <span>การคุ้มครองข้อมูลส่วนบุคคลตามหลัก PDPA Data Minimization</span>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="sm:col-span-2">
-                <label className="block font-medium text-slate-700 mb-1">
-                  ธนาคาร
-                </label>
-                <select
-                  value={formData.bankName || 'ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร'}
-                  onChange={(e) => setFormData({ ...formData, bankName: e.target.value })}
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                >
-                  {THAI_BANKS.map((b) => (
-                    <option key={b.value} value={b.value}>
-                      {b.label}
-                    </option>
-                  ))}
-                  {formData.bankName && !THAI_BANKS.some((b) => b.value === formData.bankName) && (
-                    <option value={formData.bankName}>{formData.bankName}</option>
-                  )}
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">
-                  เลขประจำตัวประชาชน (13 หลัก)
-                </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    maxLength={17}
-                    inputMode="numeric"
-                    value={
-                      showSensitiveData
-                        ? (formData.idCardNo || '')
-                        : maskThaiCitizenId(formData.idCardNo || '')
-                    }
-                    onChange={(e) => {
-                      const val = formatThaiCitizenId(e.target.value);
-                      setFormData({ ...formData, idCardNo: val });
-                    }}
-                    placeholder="x-xxxx-xxxxx-xx-x"
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono tracking-wider font-semibold text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">
-                  เลขที่บัญชีธนาคาร (10 หลัก)
-                </label>
-                <div className="relative">
-                  <CreditCard className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    maxLength={13}
-                    inputMode="numeric"
-                    value={
-                      showSensitiveData
-                        ? (formData.bankAccountNo || '')
-                        : maskBankAccountNo(formData.bankAccountNo || '')
-                    }
-                    onChange={(e) => {
-                      const val = formatKrungsriAccountNo(e.target.value);
-                      setFormData({ ...formData, bankAccountNo: val });
-                    }}
-                    placeholder="xxx-x-xxxxx-x"
-                    className="w-full pl-8 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono tracking-wider font-semibold text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* PDPA Governance Statement */}
-          <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-slate-600 space-y-1.5">
-            <div className="flex items-center gap-1.5 font-bold text-slate-800 text-[11px]">
-              <FileCheck className="w-3.5 h-3.5 text-blue-600" />
-              <span>การปฏิบัติตามหลักการคุ้มครองข้อมูลส่วนบุคคล (PDPA Compliance)</span>
-            </div>
-            <ul className="list-disc pl-4 space-y-1 text-[11px] leading-relaxed text-slate-600">
+            <ul className="list-disc pl-4 space-y-1 text-[11px] leading-relaxed text-slate-700">
               <li>
-                <strong>Data Minimization:</strong> ระบบจัดเก็บและใช้งานเฉพาะข้อมูลที่จำเป็นต่อการตรวจสอบสิทธิ์และโอนเงินรางวัล
+                <strong>ไม่จัดเก็บเลขบัตรประชาชนและเลขบัญชีธนาคาร:</strong> ระบบยกเลิกการเก็บเลขบัตรประจำตัวประชาชนและข้อมูลบัญชีธนาคารในฐานข้อมูลออนไลน์ทั้งหมด เพื่อลดความเสี่ยงด้านข้อมูลอ่อนไหว
               </li>
               <li>
-                <strong>Role-Based Access Control (RBAC):</strong> เฉพาะเจ้าหน้าที่การเงินและงานวิจัยที่ได้รับแต่งตั้งเท่านั้นที่มีสิทธิ์ตรวจดูเลขบัญชีและเลขประจำตัวประชาชนฉบับเต็ม
+                <strong>การเบิกจ่ายเงินรางวัล:</strong> อ้างอิงจากสำเนาบัตรประชาชนและสำเนาหน้าสมุดบัญชีธนาคารที่ผู้ขอรับทุนลงนามรับรองสำเนาถูกต้องแนบพร้อมชุดเอกสารเบิกจ่าย
               </li>
               <li>
-                <strong>Data Retention:</strong> ข้อมูลคำขอจะถูกเก็บรักษาไว้ตามระเบียบพัสดุและการคลัง 10 ปี เพื่อการตรวจสอบของ สตง.
+                <strong>Data Retention:</strong> ข้อมูลคำขอทางวิชาการจะถูกเก็บรักษาตามระเบียบการคลังและพัสดุเพื่อการตรวจสอบตามกฎหมาย
               </li>
             </ul>
           </div>

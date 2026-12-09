@@ -547,11 +547,9 @@ export const LineNotificationModal: React.FC<LineNotificationModalProps> = ({
                               </span>
                             </div>
                             <div className="flex justify-between">
-                              <span className="text-slate-500">
-                                {targetApp.bankName ? `โอนเข้า ${targetApp.bankName.replace('ธนาคาร', 'ธ.')}:` : 'โอนเข้าบัญชีธนาคาร:'}
-                              </span>
-                              <span className="font-mono text-slate-700">
-                                {maskBankAccountNo(targetApp.bankAccountNo)}
+                              <span className="text-slate-500">ช่องทางรับโอน:</span>
+                              <span className="font-medium text-slate-700">
+                                ตามสำเนาบัญชีธนาคารที่แนบส่ง
                               </span>
                             </div>
                             <div className="flex justify-between">

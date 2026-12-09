@@ -228,8 +228,8 @@ export const appendApplicationDirect = async (
     app.department || '',
     app.phone || '',
     app.email || '',
-    app.bankAccountNo || '',
-    app.idCardNo || '',
+    '', // PDPA Data Minimization: bankAccountNo discontinued
+    '', // PDPA Data Minimization: idCardNo discontinued
     app.requestType || '',
     app.articleTitle || '',
     app.journalName || '',
@@ -443,9 +443,9 @@ export const fetchApplicationsDirect = async (
     department: row[5] || '',
     phone: row[6] || '',
     email: row[7] || '',
-    bankName: 'ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร',
-    bankAccountNo: row[8] || '',
-    idCardNo: row[9] || '',
+    bankName: '',
+    bankAccountNo: '',
+    idCardNo: '',
     requestType: (row[10] as any) || 'both',
     articleTitle: row[11] || '',
     journalName: row[12] || '',

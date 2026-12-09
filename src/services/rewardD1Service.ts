@@ -123,6 +123,9 @@ export async function fetchRewardApplicationsFromD1(fiscalYear?: number): Promis
       const isDraftOrTrash = row.status === 'draft' || row.status === 'trash';
       return {
         ...row,
+        bankName: '',
+        bankAccountNo: '',
+        idCardNo: '',
         database: db as any,
         databaseName: db as any,
         pdpaConsentAccepted: Boolean(row.pdpaConsentAccepted),
@@ -165,8 +168,9 @@ export async function createRewardApplicationInD1(application: Partial<ResearchA
     } else if (application.quartile === 'TCI_1' && db !== 'TCI Tier 1') {
       db = 'TCI Tier 1';
     }
+    const { bankName: _bn, bankAccountNo: _ba, idCardNo: _id, ...cleanApplication } = application;
     const payload = {
-      ...application,
+      ...cleanApplication,
       database: db,
       databaseName: db,
     };
@@ -203,8 +207,9 @@ export async function updateRewardApplicationInD1(id: string, updates: Partial<R
     } else if (updates.quartile === 'TCI_1' && db !== 'TCI Tier 1') {
       db = 'TCI Tier 1';
     }
+    const { bankName: _bn, bankAccountNo: _ba, idCardNo: _id, ...cleanUpdates } = updates;
     const payload = {
-      ...updates,
+      ...cleanUpdates,
       ...(db ? { database: db, databaseName: db } : {}),
     };
     const response = await fetch(`${API_BASE_URL}/${id}`, {

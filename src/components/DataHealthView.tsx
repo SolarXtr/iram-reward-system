@@ -177,18 +177,6 @@ export const DataHealthView: React.FC<DataHealthViewProps> = ({
         });
       }
 
-      if (!isPaid && (!app.bankAccountNo || app.bankAccountNo.replace(/\D/g, '').length < 10)) {
-        list.push({
-          id: `missing-bank-${app.id}`,
-          category: 'finance_missing',
-          severity: 'medium',
-          trackingNo: app.trackingNo,
-          title: `เลขที่บัญชีธนาคารสำหรับรับโอนเงินยังไม่ครบ 10 หลัก`,
-          description: `ผู้ขอ: ${app.applicantName} • เลขบัญชีที่บันทึกไว้: "${app.bankAccountNo || 'ว่าง'}"`,
-          app,
-        });
-      }
-
       // 3. State / Financial Sum Drift
       const expectedSum = (Number(app.claimedRewardAmount) || 0) + (Number(app.approvedPageChargeAmount) || 0);
       const sumDrift = Math.abs((Number(app.totalClaimedAmount) || 0) - expectedSum) > 0.01;
@@ -428,7 +416,7 @@ export const DataHealthView: React.FC<DataHealthViewProps> = ({
           { id: 'all', label: `ทั้งหมด (${issues.length})`, icon: FileWarning },
           { id: 'identity_fk', label: `ตัวตน & Foreign Key (${issues.filter((i) => i.category === 'identity_fk').length})`, icon: Users },
           { id: 'nu_mismatch', label: `เทียบข้อมูล มน. (${issues.filter((i) => i.category === 'nu_mismatch').length})`, icon: GitCompare },
-          { id: 'finance_missing', label: `ฎีกา & เลขบัญชี (${issues.filter((i) => i.category === 'finance_missing').length})`, icon: Banknote },
+          { id: 'finance_missing', label: `หลักฐานการจ่าย & เลขฎีกา (${issues.filter((i) => i.category === 'finance_missing').length})`, icon: Banknote },
           { id: 'state_drift', label: `สถานะ & ยอดเงิน (${issues.filter((i) => i.category === 'state_drift').length})`, icon: Wrench },
           { id: 'sla_overdue', label: `ค้างเกิน SLA (${issues.filter((i) => i.category === 'sla_overdue').length})`, icon: Clock },
         ] as const).map((tab) => {

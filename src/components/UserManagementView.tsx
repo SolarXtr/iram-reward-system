@@ -173,9 +173,6 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
     department: 'สถานวิทยาศาสตร์คลินิก',
     phone: '',
     email: '',
-    bankName: 'ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร',
-    bankAccountNo: '',
-    idCardNo: '',
     role: 'researcher',
     roles: ['researcher'],
     isNuAccount: true,
@@ -364,9 +361,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
       const matchesDept = user.department?.toLowerCase().includes(q) || isSameDepartment(user.department, q);
       const matchesAca = user.academicPosition?.toLowerCase().includes(q);
       const matchesAdmin = user.administrativePosition?.toLowerCase().includes(q);
-      const matchesBank = user.bankAccountNo?.replace(/-/g, '').includes(q.replace(/-/g, ''));
-      const matchesIdCard = user.idCardNo?.replace(/-/g, '').includes(q.replace(/-/g, ''));
-      if (!matchesName && !matchesEmail && !matchesDept && !matchesAca && !matchesAdmin && !matchesBank && !matchesIdCard) {
+      if (!matchesName && !matchesEmail && !matchesDept && !matchesAca && !matchesAdmin) {
         return false;
       }
     }
@@ -385,9 +380,6 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
       department: isStrictDeptLocked && userDepartment ? userDepartment : (departments[0] || 'ภาควิชาศัลยศาสตร์'),
       phone: '55',
       email: '',
-      bankName: 'ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร',
-      bankAccountNo: '',
-      idCardNo: '',
       role: 'researcher',
       roles: ['researcher'],
       isNuAccount: true,
@@ -409,9 +401,9 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
     setEditingUser(user);
     setFormData({
       ...user,
-      bankName: user.bankName || 'ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร',
-      bankAccountNo: formatKrungsriAccountNo(user.bankAccountNo),
-      idCardNo: formatThaiCitizenId(user.idCardNo),
+      bankName: '',
+      bankAccountNo: '',
+      idCardNo: '',
       role: user.role,
       roles: user.roles && user.roles.length > 0 ? user.roles : [user.role],
     });
@@ -456,9 +448,9 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
       department: enforcedDepartment,
       phone: formData.phone?.trim() || '',
       email: formData.email.trim().toLowerCase(),
-      bankName: formData.bankName || 'ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร',
-      bankAccountNo: formatKrungsriAccountNo(formData.bankAccountNo?.trim() || ''),
-      idCardNo: formatThaiCitizenId(formData.idCardNo?.trim() || ''),
+      bankName: '',
+      bankAccountNo: '',
+      idCardNo: '',
       role: enforcedRole,
       roles: enforcedRoles,
       isNuAccount: formData.email.trim().toLowerCase().endsWith('@nu.ac.th'),
@@ -632,19 +624,6 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            <button
-              onClick={() => setMaskSensitiveData(!maskSensitiveData)}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border transition-all ${
-                maskSensitiveData
-                  ? 'bg-slate-800/90 text-emerald-400 border-emerald-500/40 hover:bg-slate-800'
-                  : 'bg-amber-950/50 text-amber-300 border-amber-500/50 hover:bg-amber-900/50'
-              }`}
-              title="สลับการซ่อน/แสดงข้อมูลอ่อนไหวตามเกณฑ์ PDPA (เลขบัญชี, เลขบัตร ปชช.)"
-            >
-              {maskSensitiveData ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              <span>{maskSensitiveData ? 'PDPA: ปิดบังข้อมูลอ่อนไหว' : 'PDPA: แสดงข้อมูลจริง'}</span>
-            </button>
-
             <button
               onClick={handleOpenCreateModal}
               className={`flex items-center gap-2 px-4 py-2 text-white rounded-xl text-xs font-bold shadow-lg transition-all transform active:scale-95 ${
@@ -881,7 +860,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="ค้นหาชื่อนักวิจัย, อีเมล, เลขบัญชี..."
+            placeholder="ค้นหาชื่อนักวิจัย, อีเมล, ภาควิชา..."
             className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/40 focus:border-purple-500"
           />
         </div>
@@ -1009,7 +988,6 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                 <th className="py-3 px-4">ตำแหน่ง & ภาควิชา</th>
                 <th className="py-3 px-4">บทบาทหลัก (Role)</th>
                 <th className="py-3 px-4">สิทธิ์เพิ่มเติม</th>
-                <th className="py-3 px-4">ข้อมูลการเงิน (PDPA)</th>
                 <th className="py-3 px-4 text-center">สถานะ</th>
                 <th className="py-3 px-4 text-center">จัดการ</th>
               </tr>
@@ -1017,7 +995,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
+                  <td colSpan={6} className="py-12 text-center text-slate-400">
                     <UserX className="w-10 h-10 mx-auto mb-2 text-slate-300" />
                     <p className="text-sm font-medium">ไม่พบรายชื่อผู้ใช้งานตามเงื่อนไขที่ค้นหา</p>
                     <p className="text-xs text-slate-400 mt-1">ลองเปลี่ยนคำค้นหาหรือล้างตัวกรอง</p>
@@ -1162,20 +1140,6 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                         </div>
                       </td>
 
-                      {/* Finance & PDPA Data */}
-                      <td className="py-3.5 px-4">
-                        <div className="space-y-0.5">
-                          <div className="font-mono text-slate-800 text-[11px] flex items-center gap-1.5">
-                            <CreditCard className="w-3 h-3 text-slate-400 shrink-0" />
-                            <span>{maskBankAccount(user.bankAccountNo)}</span>
-                          </div>
-                          <div className="font-mono text-slate-500 text-[10px] flex items-center gap-1.5">
-                            <Lock className="w-3 h-3 text-slate-400 shrink-0" />
-                            <span>บัตร: {maskCitizenId(user.idCardNo)}</span>
-                          </div>
-                        </div>
-                      </td>
-
                       {/* Status */}
                       <td className="py-3.5 px-4 text-center">
                         <button
@@ -1274,7 +1238,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                   <p className="text-xs text-slate-300">
                     {isDeptSecretary
                       ? 'เลขาภาควิชาสามารถแก้ไขข้อมูลส่วนตัวได้ แต่ไม่สามารถเพิ่มหรือลดบทบาท/สิทธิ์การใช้งานได้'
-                      : 'บันทึกข้อมูลประจำตัว สิทธิ์บทบาท และข้อมูลบัญชีธนาคารตามเกณฑ์ PDPA'}
+                      : 'บันทึกข้อมูลบุคลากรและสิทธิ์บทบาทการใช้งาน (ไม่เก็บเลขบัตรประชาชนและเลขบัญชีธนาคารตามหลัก PDPA)'}
                   </p>
                 </div>
               </div>
@@ -1501,57 +1465,8 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                   </div>
                 )}
 
-                {/* Bank Selection */}
-                <div className="md:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    ธนาคาร
-                  </label>
-                  <select
-                    value={formData.bankName || 'ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร'}
-                    onChange={(e) => setFormData({ ...formData, bankName: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white text-slate-900 focus:ring-2 focus:ring-purple-500/40 focus:border-purple-500 font-medium"
-                  >
-                    {THAI_BANKS.map((b) => (
-                      <option key={b.value} value={b.value}>
-                        {b.label}
-                      </option>
-                    ))}
-                    {formData.bankName && !THAI_BANKS.some((b) => b.value === formData.bankName) && (
-                      <option value={formData.bankName}>{formData.bankName}</option>
-                    )}
-                  </select>
-                </div>
-
-                {/* Bank Account */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    เลขที่บัญชีธนาคาร (10 หลัก)
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={13}
-                    inputMode="numeric"
-                    value={formData.bankAccountNo || ''}
-                    onChange={(e) => setFormData({ ...formData, bankAccountNo: formatKrungsriAccountNo(e.target.value) })}
-                    placeholder="เช่น 980-7-83438-4"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-purple-500/40 focus:border-purple-500 font-mono tracking-wider font-semibold text-slate-900"
-                  />
-                </div>
-
-                {/* Citizen ID */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    เลขประจำตัวประชาชน (13 หลัก)
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={17}
-                    inputMode="numeric"
-                    value={formData.idCardNo || ''}
-                    onChange={(e) => setFormData({ ...formData, idCardNo: formatThaiCitizenId(e.target.value) })}
-                    placeholder="เช่น 1-6798-00105-72-0"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-purple-500/40 focus:border-purple-500 font-mono tracking-wider font-semibold text-slate-900"
-                  />
+                <div className="md:col-span-2 p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl text-[11px] text-emerald-900 leading-relaxed">
+                  <strong>PDPA Data Minimization:</strong> ระบบไม่จัดเก็บเลขบัตรประจำตัวประชาชนและข้อมูลบัญชีธนาคารในฐานข้อมูลออนไลน์ เพื่อคุ้มครองข้อมูลส่วนบุคคลของคณาจารย์และนักวิจัย
                 </div>
               </div>
 

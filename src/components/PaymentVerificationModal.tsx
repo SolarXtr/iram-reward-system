@@ -302,31 +302,23 @@ export const PaymentVerificationModal: React.FC<PaymentVerificationModalProps> =
               </tbody>
             </table>
 
-            {/* Bank Transfer Details */}
+            {/* Bank Transfer Details (PDPA Data Minimization: No bank account number stored online) */}
             <div className="bg-white p-3.5 rounded-lg border border-slate-300 space-y-2">
               <div className="font-bold text-slate-800 border-b border-slate-200 pb-1 flex items-center gap-1.5">
                 <CreditCard className="w-4 h-4 text-emerald-700" />
-                <span>แบบฟอร์มยินยอมการโอนเงินเข้าบัญชีเงินฝากธนาคาร</span>
+                <span>ข้อมูลผู้รับโอนเงินรางวัลและค่าตีพิมพ์</span>
               </div>
               <p className="text-[11px] text-slate-700 leading-relaxed">
-                ข้าพเจ้ามีความประสงค์ยินยอมให้งานการเงิน คณะแพทยศาสตร์ โอนเงินพร้อมหักค่าธรรมเนียมธนาคารเข้าบัญชีเงินฝาก:
+                งานการเงิน คณะแพทยศาสตร์ ดำเนินการโอนเงินตามสำเนาหน้าสมุดบัญชีธนาคารที่ผู้ขอรับทุนลงนามรับรองสำเนาถูกต้องแนบประกอบชุดเบิกจ่าย:
               </p>
-              <div className="grid grid-cols-2 gap-2 text-xs pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-1">
                 <div>
-                  <span className="text-slate-500">ธนาคาร: </span>
-                  <span className="font-bold text-slate-900">ธนาคารกรุงศรีอยุธยา</span>
-                </div>
-                <div>
-                  <span className="text-slate-500">สาขา: </span>
-                  <span className="font-bold text-slate-900">มหาวิทยาลัยนเรศวร</span>
-                </div>
-                <div>
-                  <span className="text-slate-500">ชื่อบัญชี: </span>
+                  <span className="text-slate-500">ชื่อผู้รับเงิน: </span>
                   <span className="font-bold text-slate-900">{application.applicantName}</span>
                 </div>
                 <div>
-                  <span className="text-slate-500">เลขที่บัญชี: </span>
-                  <span className="font-bold text-blue-900 font-mono text-sm">{application.bankAccountNo}</span>
+                  <span className="text-slate-500">สังกัด: </span>
+                  <span className="font-bold text-slate-900">{application.department}</span>
                 </div>
               </div>
             </div>

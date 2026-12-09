@@ -3,7 +3,8 @@ import {
   getStoredUsersRegistry, 
   upsertRegisteredUser, 
   MOCK_NU_USERS,
-  DEFAULT_LOGGED_IN_USER
+  DEFAULT_LOGGED_IN_USER,
+  stripDeprecatedUserPii
 } from '../data/userProfile';
 import { googleLogout } from './googleAuth';
 import { 
@@ -24,7 +25,11 @@ export function getCurrentAuthUser(): UserProfile | null {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && parsed.email) {
-        return parsed as UserProfile;
+        const sanitized = stripDeprecatedUserPii(parsed as UserProfile);
+        if (parsed.bankAccountNo || parsed.idCardNo || parsed.bankName) {
+          localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(sanitized));
+        }
+        return sanitized;
       }
     }
   } catch (err) {
@@ -41,7 +46,7 @@ export function setCurrentAuthUser(user: UserProfile | null): void {
     if (!user) {
       localStorage.removeItem(AUTH_SESSION_KEY);
     } else {
-      localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(user));
+      localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(stripDeprecatedUserPii(user)));
     }
   } catch (err) {
     console.error('Error setting current auth session:', err);
@@ -128,9 +133,6 @@ export async function processNuGoogleLogin(googleUser: {
     department: 'คณะแพทยศาสตร์ มหาวิทยาลัยนเรศวร',
     phone: '',
     email: cleanEmail,
-    bankName: 'ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร',
-    bankAccountNo: '',
-    idCardNo: '',
     role: 'researcher',
     roles: ['researcher'],
     isNuAccount: true,

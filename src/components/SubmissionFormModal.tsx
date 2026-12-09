@@ -221,9 +221,6 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
   const [department, setDepartment] = useState<string>(normalizeDepartment(activeUserProfile.department));
   const [phone, setPhone] = useState<string>(activeUserProfile.phone || '');
   const [email, setEmail] = useState<string>(activeUserProfile.email || '');
-  const [bankName, setBankName] = useState<string>(activeUserProfile.bankName || 'ธนาคารกรุงศรีอยุธยา');
-  const [bankAccountNo, setBankAccountNo] = useState<string>(activeUserProfile.bankAccountNo || '');
-  const [idCardNo, setIdCardNo] = useState<string>(activeUserProfile.idCardNo || '');
 
   // Department options including custom profile department if present
   const departmentOptions = useMemo(() => {
@@ -238,21 +235,16 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
   const [pdpaConsentAccepted, setPdpaConsentAccepted] = useState<boolean>(false);
   const [rememberProfile, setRememberProfile] = useState<boolean>(true);
   const [profileReloadedNotice, setProfileReloadedNotice] = useState<boolean>(false);
-  const [historyRestoredNotice, setHistoryRestoredNotice] = useState<boolean>(false);
 
   // Reload data from active profile
   const handleReloadFromUserProfile = () => {
     const freshProfile = currentUser || getStoredUserProfile();
     setSelectedBehalfUserId('');
-    setHistoryRestoredNotice(false);
     setApplicantName(freshProfile.name || '');
     setAcademicPosition(freshProfile.academicPosition || '');
     setDepartment(normalizeDepartment(freshProfile.department));
     setPhone(freshProfile.phone || '');
     setEmail(freshProfile.email || '');
-    setBankName(freshProfile.bankName || 'ธนาคารกรุงไทย');
-    setBankAccountNo(freshProfile.bankAccountNo || '');
-    setIdCardNo(freshProfile.idCardNo || '');
     setRememberProfile(true);
     setProfileReloadedNotice(true);
     setTimeout(() => setProfileReloadedNotice(false), 3000);
@@ -261,7 +253,6 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
   // Select a researcher to act on behalf of (for dept_secretary / coordinator / admin)
   const handleSelectBehalfResearcher = (userId: string) => {
     setSelectedBehalfUserId(userId);
-    setHistoryRestoredNotice(false);
     if (!userId) {
       handleReloadFromUserProfile();
       return;
@@ -274,42 +265,22 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
     setDepartment(normalizeDepartment(targetUser.department || activeUserProfile.department));
     setEmail(targetUser.email || '');
 
-    let resolvedBankName = targetUser.bankName || 'ธนาคารกรุงไทย';
-    let resolvedBankAccountNo = targetUser.bankAccountNo || '';
-    let resolvedIdCardNo = targetUser.idCardNo || '';
     let resolvedPhone = targetUser.phone || '';
-    let isRestoredFromHistory = false;
-
-    // Intelligent Fallback: If bank account or ID card is empty in profile, lookup latest previous application
-    if ((!resolvedBankAccountNo || !resolvedIdCardNo) && existingApplications && existingApplications.length > 0) {
-      const prevApps = existingApplications
-        .filter((a) =>
-          (a.email && targetUser.email && a.email.trim().toLowerCase() === targetUser.email.trim().toLowerCase()) ||
-          (a.applicantName && targetUser.name && a.applicantName.trim() === targetUser.name.trim())
+    if (!resolvedPhone && existingApplications && existingApplications.length > 0) {
+      const prevAppWithPhone = existingApplications
+        .filter(
+          (a) =>
+            (a.email && targetUser.email && a.email.trim().toLowerCase() === targetUser.email.trim().toLowerCase()) ||
+            (a.applicantName && targetUser.name && a.applicantName.trim() === targetUser.name.trim())
         )
-        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-
-      for (const prev of prevApps) {
-        if (!resolvedBankAccountNo && prev.bankAccountNo) {
-          resolvedBankAccountNo = prev.bankAccountNo;
-          if (prev.bankName) resolvedBankName = prev.bankName;
-          isRestoredFromHistory = true;
-        }
-        if (!resolvedIdCardNo && prev.idCardNo) {
-          resolvedIdCardNo = prev.idCardNo;
-          isRestoredFromHistory = true;
-        }
-        if (!resolvedPhone && prev.phone) {
-          resolvedPhone = prev.phone;
-        }
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+        .find((a) => Boolean(a.phone));
+      if (prevAppWithPhone?.phone) {
+        resolvedPhone = prevAppWithPhone.phone;
       }
     }
 
     setPhone(resolvedPhone);
-    setBankName(resolvedBankName);
-    setBankAccountNo(resolvedBankAccountNo);
-    setIdCardNo(resolvedIdCardNo);
-    setHistoryRestoredNotice(isRestoredFromHistory);
 
     // Do NOT overwrite the secretary's or admin's own profile in localStorage when acting on behalf!
     setRememberProfile(false);
@@ -430,7 +401,6 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setSelectedBehalfUserId('');
-      setHistoryRestoredNotice(false);
       if (initialData) {
         if (initialData.fiscalYear) setFiscalYear(Number(initialData.fiscalYear));
         if (initialData.trackingNo && !initialData.trackingNo.startsWith('DRAFT')) {
@@ -461,44 +431,24 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
         setDepartment(normalizeDepartment(initialData.department || (isEditingOtherUser ? matchedResearcher?.department : activeUserProfile.department)));
         setEmail(initialData.email || (isEditingOtherUser ? matchedResearcher?.email : activeUserProfile.email) || '');
 
-        let initBankName = initialData.bankName || (isEditingOtherUser ? matchedResearcher?.bankName : activeUserProfile.bankName) || 'ธนาคารกรุงไทย';
-        let initBankAccountNo = initialData.bankAccountNo ? String(initialData.bankAccountNo) : ((isEditingOtherUser ? matchedResearcher?.bankAccountNo : activeUserProfile.bankAccountNo) || '');
-        let initIdCardNo = initialData.idCardNo ? String(initialData.idCardNo) : ((isEditingOtherUser ? matchedResearcher?.idCardNo : activeUserProfile.idCardNo) || '');
         let initPhone = initialData.phone ? String(initialData.phone) : ((isEditingOtherUser ? matchedResearcher?.phone : activeUserProfile.phone) || '');
-        let isRestored = false;
 
-        // Fallback: If bank account or ID card is empty, search existingApplications
-        if ((!initBankAccountNo || !initIdCardNo) && existingApplications && existingApplications.length > 0) {
-          const prevApps = existingApplications
-            .filter((a) =>
-              a.id !== initialData.id && (
-                (a.email && initialData.email && a.email.trim().toLowerCase() === initialData.email.trim().toLowerCase()) ||
-                (a.applicantName && initialData.applicantName && a.applicantName.trim() === initialData.applicantName.trim())
-              )
+        if (!initPhone && existingApplications && existingApplications.length > 0) {
+          const prevWithPhone = existingApplications
+            .filter(
+              (a) =>
+                a.id !== initialData.id &&
+                ((a.email && initialData.email && a.email.trim().toLowerCase() === initialData.email.trim().toLowerCase()) ||
+                  (a.applicantName && initialData.applicantName && a.applicantName.trim() === initialData.applicantName.trim()))
             )
-            .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-
-          for (const prev of prevApps) {
-            if (!initBankAccountNo && prev.bankAccountNo) {
-              initBankAccountNo = prev.bankAccountNo;
-              if (prev.bankName) initBankName = prev.bankName;
-              isRestored = true;
-            }
-            if (!initIdCardNo && prev.idCardNo) {
-              initIdCardNo = prev.idCardNo;
-              isRestored = true;
-            }
-            if (!initPhone && prev.phone) {
-              initPhone = prev.phone;
-            }
+            .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+            .find((a) => Boolean(a.phone));
+          if (prevWithPhone?.phone) {
+            initPhone = prevWithPhone.phone;
           }
         }
 
-        setBankName(initBankName);
-        setBankAccountNo(initBankAccountNo);
-        setIdCardNo(initIdCardNo);
         setPhone(initPhone);
-        setHistoryRestoredNotice(isRestored);
 
         setRequestType(initialData.requestType || 'reward_only');
         setArticleTitle(initialData.articleTitle || '');
@@ -565,9 +515,6 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
           setDepartment(normalizeDepartment(freshProfile.department));
           setPhone(freshProfile.phone || '');
           setEmail(freshProfile.email || '');
-          setBankName(freshProfile.bankName || 'ธนาคารกรุงศรีอยุธยา');
-          setBankAccountNo(freshProfile.bankAccountNo || '');
-          setIdCardNo(freshProfile.idCardNo || '');
         }
         setArticleTitle('');
         setJournalName('');
@@ -654,9 +601,6 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
         department,
         phone,
         email,
-        bankName,
-        bankAccountNo,
-        idCardNo,
       });
     }
 
@@ -677,9 +621,9 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
       department,
       phone,
       email: email || activeUserProfile.email || '',
-      bankAccountNo,
-      bankName,
-      idCardNo,
+      bankName: '',
+      bankAccountNo: '',
+      idCardNo: '',
       pdpaConsentAccepted,
       pdpaConsentDate: pdpaConsentAccepted ? new Date().toISOString() : undefined,
       requestType,
@@ -777,9 +721,6 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
         department,
         phone,
         email,
-        bankName,
-        bankAccountNo,
-        idCardNo,
       });
     }
 
@@ -804,9 +745,9 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
       department,
       phone,
       email,
-      bankAccountNo,
-      bankName,
-      idCardNo,
+      bankName: '',
+      bankAccountNo: '',
+      idCardNo: '',
       pdpaConsentAccepted: true,
       pdpaConsentDate: new Date().toISOString(),
       requestType,
@@ -1057,7 +998,7 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
                     </span>
                   </div>
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 border border-teal-300 font-semibold w-fit">
-                    ดึงข้อมูลส่วนตัว & เลขบัญชีอัตโนมัติ (ไม่ต้องสลับบัญชี)
+                    ดึงข้อมูลผู้ขอรับทุนอัตโนมัติ (ไม่ต้องสลับบัญชี)
                   </span>
                 </div>
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -1091,21 +1032,6 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
               <div className="p-2 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-lg text-xs flex items-center gap-2">
                 <CheckCircle className="w-4 h-4 text-emerald-600" />
                 <span>ดึงข้อมูลตั้งต้นจากบัญชีล็อกอินเรียบร้อยแล้ว</span>
-              </div>
-            )}
-
-            {/* Notification if restored from previous application history */}
-            {historyRestoredNotice && (
-              <div className="p-2.5 bg-teal-50 border border-teal-300 text-teal-900 rounded-lg text-xs flex items-center justify-between gap-2 animate-in fade-in">
-                <div className="flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4 text-teal-600 shrink-0" />
-                  <span>
-                    ดึงข้อมูลเลขที่บัญชีธนาคารและเลขบัตร ปชช. จากประวัติคำขอก่อนหน้าของอาจารย์ให้เรียบร้อยแล้ว
-                  </span>
-                </div>
-                <span className="text-[10px] bg-teal-200 text-teal-900 px-2 py-0.5 rounded-full font-bold">
-                  ดึงจากประวัติคำขอเดิม
-                </span>
               </div>
             )}
 
@@ -1210,66 +1136,10 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
                 />
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block font-medium text-slate-700">เลขประจำตัวประชาชน*</label>
-                  <span className="text-[10px] text-slate-400 font-mono">จัดรูปแบบอัตโนมัติ</span>
-                </div>
-                <input
-                  type="text"
-                  required
-                  maxLength={17}
-                  inputMode="numeric"
-                  placeholder="x-xxxx-xxxxx-xx-x"
-                  value={idCardNo}
-                  onChange={(e) => setIdCardNo(formatThaiCitizenId(e.target.value))}
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono tracking-wider focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="sm:col-span-3 bg-blue-50/60 p-3 rounded-lg border border-blue-200 space-y-2.5">
-                <div className="flex items-center gap-2 pb-1.5 border-b border-blue-200">
-                  <div className="w-2 h-2 rounded-full bg-amber-500" />
-                  <span className="font-semibold text-blue-900">บัญชีรับโอนเงิน</span>
-                  <span className="text-[10px] text-blue-600 bg-blue-100 px-1.5 py-0.5 rounded">ดึงจากโปรไฟล์ / แก้ไขได้</span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">ธนาคาร*</label>
-                    <select
-                      value={bankName}
-                      onChange={(e) => setBankName(e.target.value)}
-                      required
-                      className="w-full px-3 py-1.5 bg-white border border-blue-300 rounded text-xs font-medium text-blue-950 focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                    >
-                      <option value="ธนาคารกรุงศรีอยุธยา">ธนาคารกรุงศรีอยุธยา (BAY)</option>
-                      <option value="ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร">ธนาคารกรุงศรีอยุธยา สาขา มน. (BAY)</option>
-                      <option value="ธนาคารกรุงไทย">ธนาคารกรุงไทย (KTB)</option>
-                      <option value="ธนาคารไทยพาณิชย์">ธนาคารไทยพาณิชย์ (SCB)</option>
-                      <option value="ธนาคารกสิกรไทย">ธนาคารกสิกรไทย (KBANK)</option>
-                      <option value="ธนาคารกรุงเทพ">ธนาคารกรุงเทพ (BBL)</option>
-                      <option value="ธนาคารออมสิน">ธนาคารออมสิน (GSB)</option>
-                      <option value="ธนาคารเพื่อการเกษตรและสหกรณ์การเกษตร">ธนาคาร ธ.ก.ส. (BAAC)</option>
-                      <option value="อื่นๆ">ธนาคารอื่นๆ (โปรดระบุในช่องเลขบัญชี)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">เลขที่บัญชี*</label>
-                    <input
-                      type="text"
-                      required
-                      maxLength={20}
-                      inputMode="numeric"
-                      value={bankAccountNo}
-                      onChange={(e) => setBankAccountNo(formatKrungsriAccountNo(e.target.value))}
-                      placeholder={
-                        bankName.startsWith('ธนาคารกรุงศรี') ? 'xxx-x-xxxxx-x' :
-                        bankName === 'ธนาคารกรุงไทย' ? 'xxx-x-xxxxx-x' :
-                        'เช่น 123-4-56789-0'
-                      }
-                      className="w-full px-3 py-1.5 bg-white border border-blue-300 rounded text-xs font-mono font-bold text-blue-950 tracking-wider focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                    />
-                  </div>
+              <div className="sm:col-span-3 bg-emerald-50/70 p-3 rounded-lg border border-emerald-200 flex items-start gap-2.5 text-[11px] text-emerald-950 leading-relaxed">
+                <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                <div>
+                  <strong>การคุ้มครองข้อมูลอ่อนไหว (PDPA Data Minimization):</strong> ระบบ<strong>ไม่จัดเก็บเลขประจำตัวประชาชนและข้อมูลบัญชีธนาคารในฐานข้อมูลออนไลน์</strong> กรุณาแนบสำเนาบัตรประจำตัวประชาชนและสำเนาหน้าสมุดบัญชีธนาคารที่รับรองสำเนาถูกต้องพร้อมชุดเอกสารขอเบิกจ่ายโดยตรง
                 </div>
               </div>
             </div>
@@ -1946,7 +1816,7 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
               </div>
 
               <div className="p-2.5 bg-white border border-slate-200 rounded-lg flex items-center justify-between">
-                <span className="font-medium">4. สำเนาหน้าสมุดบัญชีธนาคารกรุงศรีอยุธยา</span>
+                <span className="font-medium">4. สำเนาหน้าสมุดบัญชีธนาคารสำหรับรับโอนเงิน</span>
                 <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded">พร้อมแนบ</span>
               </div>
 
@@ -1984,7 +1854,7 @@ export const SubmissionFormModal: React.FC<SubmissionFormModalProps> = ({
             </div>
 
             <p className="text-[11px] text-slate-700 leading-relaxed">
-              ข้าพเจ้ายินยอมให้คณะแพทยศาสตร์ มหาวิทยาลัยนเรศวร เก็บรวบรวม ใช้ และประมวลผลข้อมูลส่วนบุคคลของข้าพเจ้า (รวมถึงชื่อ-นามสกุล, ข้อมูลสังกัด, เลขประจำตัวประชาชน, ข้อมูลบัญชีธนาคาร, อีเมล และเบอร์โทรศัพท์) เพื่อประโยชน์ในการตรวจสอบคุณสมบัตินักวิจัย อนุมัติเบิกจ่ายเงินรางวัล และการดำเนินการทางบัญชี/ภาษีอากรตามกฎหมายและระเบียบของมหาวิทยาลัยนเรศวร โดยข้อมูลจะได้รับการคุ้มครองความปลอดภัยตามมาตรการ PDPA ของมหาวิทยาลัย
+              ข้าพเจ้ายินยอมให้คณะแพทยศาสตร์ มหาวิทยาลัยนเรศวร เก็บรวบรวม ใช้ และประมวลผลข้อมูลส่วนบุคคลของข้าพเจ้า (ได้แก่ ชื่อ-นามสกุล, ตำแหน่งทางวิชาการ, ข้อมูลสังกัด, อีเมลมหาวิทยาลัย และเบอร์โทรศัพท์ติดต่อ โดยระบบไม่จัดเก็บเลขประจำตัวประชาชนและเลขบัญชีธนาคารในฐานข้อมูลออนไลน์) เพื่อประโยชน์ในการตรวจสอบคุณสมบัตินักวิจัย การพิจารณาอนุมัติเงินรางวัลและค่าตีพิมพ์ และการติดตามสถานะคำขอตามระเบียบของมหาวิทยาลัยนเรศวร โดยข้อมูลจะได้รับการคุ้มครองความปลอดภัยตามมาตรการ PDPA ของมหาวิทยาลัย
             </p>
 
             <label className="flex items-start gap-2.5 cursor-pointer pt-1">

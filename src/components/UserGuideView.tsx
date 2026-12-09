@@ -261,8 +261,8 @@ export const UserGuideView: React.FC<UserGuideViewProps> = ({
                   เข้าสู่ระบบด้วย <strong>Google NU Account (@nu.ac.th)</strong> หากเข้าใช้งานครั้งแรก ให้กรอกข้อมูลส่วนบุคคล (PDPA) เพื่อเปิดสิทธิ์
                 </p>
                 <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/80 text-sm text-slate-600 dark:text-slate-300 space-y-1">
-                  <div><strong>เลขบัญชีธนาคาร:</strong> สามารถใช้ได้ทุกธนาคาร <em>(แนะนำธนาคารกรุงไทย สาขาใน จ.พิษณุโลก เพื่อเลี่ยงค่าธรรมเนียมการโอน)</em></div>
-                  <div><strong>เลขบัตรประชาชน 13 หลัก:</strong> สำหรับงานการเงินและระบบหักภาษี</div>
+                  <div><strong>PDPA Data Minimization:</strong> ระบบไม่เก็บเลขบัตรประชาชนและเลขบัญชีธนาคารออนไลน์</div>
+                  <div><strong>เอกสารการเบิกจ่าย:</strong> แนบสำเนาบัตรประชาชนและสำเนาหน้าสมุดบัญชีพร้อมชุดเอกสารเบิกจ่าย <em>(แนะนำธนาคารกรุงไทย สาขาใน จ.พิษณุโลก เพื่อเลี่ยงค่าธรรมเนียมการโอน)</em></div>
                 </div>
               </div>
             </div>
@@ -1120,7 +1120,7 @@ export const UserGuideView: React.FC<UserGuideViewProps> = ({
                 <ul className="list-disc pl-4 space-y-1.5 text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
                   <li>ดูสถิติภาพรวมเงินรางวัลการตีพิมพ์รายปีงบประมาณ (Public Reward Summary)</li>
                   <li>ค้นหาและติดตามสถานะคำขอด้วย Tracking No. (เช่น <code>AWP69-xxx</code>, <code>AWP70-xxx</code>), DOI หรือชื่องานวิจัย</li>
-                  <li>ได้รับการคุ้มครองข้อมูลส่วนบุคคลตามเกณฑ์ PDPA (ระบบ Mask เลขที่บัญชีและเลขบัตรประชาชนอัตโนมัติ)</li>
+                  <li>ได้รับการคุ้มครองข้อมูลส่วนบุคคลตามหลัก PDPA Data Minimization (ระบบไม่เก็บเลขบัญชีและเลขบัตรประชาชนในฐานข้อมูลออนไลน์)</li>
                   <li>เข้าสู่ระบบผ่าน Google NU Account (<code>@nu.ac.th</code>) เพื่อดำเนินการตามสิทธิ์</li>
                 </ul>
               </div>
@@ -1137,7 +1137,7 @@ export const UserGuideView: React.FC<UserGuideViewProps> = ({
                   </div>
                 </div>
                 <ul className="list-disc pl-4 space-y-1.5 text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                  <li><strong>เปิดใช้งานระบบครั้งแรก:</strong> ยินยอมข้อกำหนด PDPA ตรวจสอบเลขบัญชี 10 หลัก และเลขบัตรประชาชน 13 หลัก</li>
+                  <li><strong>เปิดใช้งานระบบครั้งแรก:</strong> ยืนยันสังกัดภาควิชา ข้อมูลติดต่อ และให้ความยินยอมตามข้อกำหนด PDPA</li>
                   <li><strong>ยื่นคำขอรับรางวัล (Step 1):</strong> ระบุ DOI ดึงข้อมูล Scopus อัตโนมัติ เลือกระดับ Quartile / Tier 1 และแนบหลักฐาน (Reprint, ใบเสร็จ)</li>
                   <li><strong>ตรวจสอบโควตาอัตโนมัติ:</strong> เพดาน 150,000 บาท/คน/ปีงบประมาณ และระบบยกยอดเงินรางวัล (Carry Over)</li>
                   <li><strong>แก้ไขคำขอ (Step 3):</strong> กรณีถูกส่งกลับ สามารถดูคำแนะนำและแก้ไขข้อมูลเดิมที่คงอยู่ครบถ้วน แล้วส่งตรวจซ้ำ</li>
@@ -1157,7 +1157,7 @@ export const UserGuideView: React.FC<UserGuideViewProps> = ({
                   </div>
                 </div>
                 <ul className="list-disc pl-4 space-y-1.5 text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                  <li><strong>ยื่นคำขอและร่างคำขอแทนอาจารย์:</strong> เลือกอาจารย์ในภาควิชาตนเอง ระบบดึงข้อมูลบัญชี/บัตรประชาชนที่บันทึกไว้มาแสดงอัตโนมัติ</li>
+                  <li><strong>ยื่นคำขอและร่างคำขอแทนอาจารย์:</strong> เลือกอาจารย์ในภาควิชาตนเอง ระบบดึงชื่อ ตำแหน่ง และสังกัดมาแสดงอัตโนมัติ</li>
                   <li><strong>สลับผู้ใช้เต็มรูปแบบ (Full CRUD Impersonation):</strong> สลับบทบาทไปเป็นนักวิจัยในภาควิชาเพื่อสร้าง/แก้ไข/ลบคำขอแทนได้เสมือนอาจารย์ดำเนินการเอง</li>
                   <li><strong>ติดตามงานระดับภาควิชา:</strong> ตรวจสอบสถานะคำขอทั้งหมดของคณาจารย์ในภาควิชาเพื่อช่วยประสานงานกับงานวิจัย</li>
                   <li><strong>จัดการข้อมูลนักวิจัยในภาค:</strong> เพิ่ม/แก้ไขข้อมูลอาจารย์ในภาควิชาตนเอง (ล็อกความปลอดภัยไม่ให้แก้ไขข้ามภาควิชาหรือแก้ข้อมูล Admin)</li>
@@ -1235,7 +1235,7 @@ export const UserGuideView: React.FC<UserGuideViewProps> = ({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-600 dark:text-slate-400 leading-relaxed">
                   <ul className="list-disc pl-4 space-y-1">
-                    <li><strong>จัดการผู้ใช้และสิทธิ์:</strong> กำหนดบทบาท ปรับปรุงข้อมูลบัญชีธนาคารและเลขบัตรประชาชนตามเกณฑ์ PDPA</li>
+                    <li><strong>จัดการผู้ใช้และสิทธิ์:</strong> กำหนดบทบาทและดูแลข้อมูลบุคลากรตามหลัก PDPA Data Minimization</li>
                     <li><strong>ตั้งค่าเกณฑ์เงินรางวัล:</strong> กำหนดปีงบประมาณ เพดานโควตา อัตราเงินรางวัล และรอบยกยอดงบประมาณ</li>
                   </ul>
                   <ul className="list-disc pl-4 space-y-1">

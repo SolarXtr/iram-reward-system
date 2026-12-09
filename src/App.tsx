@@ -314,7 +314,7 @@ export default function App() {
     };
   }, [currentUser?.id]);
 
-  // Proactive Auto-Enrichment: Backfill empty profile bank details from application history
+  // Backfill missing phone from historical applications (National ID & Bank Account are no longer stored per PDPA Data Minimization)
   const hasEnrichedHistoryRef = useRef(false);
   useEffect(() => {
     if (hasEnrichedHistoryRef.current) return;
@@ -325,37 +325,24 @@ export default function App() {
 
     for (let i = 0; i < updatedUsers.length; i++) {
       const u = updatedUsers[i];
-      if (!u.bankAccountNo || !u.idCardNo) {
+      if (!u.phone) {
         const matchingApp = applications
-          .filter((a) =>
-            (a.email && u.email && a.email.trim().toLowerCase() === u.email.trim().toLowerCase()) ||
-            (a.applicantName && u.name && a.applicantName.trim() === u.name.trim())
+          .filter(
+            (a) =>
+              (a.email && u.email && a.email.trim().toLowerCase() === u.email.trim().toLowerCase()) ||
+              (a.applicantName && u.name && a.applicantName.trim() === u.name.trim())
           )
-          .find((a) => a.bankAccountNo || a.idCardNo);
+          .find((a) => Boolean(a.phone));
 
-        if (matchingApp) {
-          const newBankNo = u.bankAccountNo || matchingApp.bankAccountNo || '';
-          const newBankName = u.bankName || matchingApp.bankName || 'ธนาคารกรุงไทย';
-          const newIdCard = u.idCardNo || matchingApp.idCardNo || '';
-          const newPhone = u.phone || matchingApp.phone || '';
-
-          if ((newBankNo && newBankNo !== u.bankAccountNo) || (newIdCard && newIdCard !== u.idCardNo)) {
-            hasUpdates = true;
-            updatedUsers[i] = {
-              ...u,
-              bankAccountNo: newBankNo,
-              bankName: newBankName,
-              idCardNo: newIdCard,
-              phone: newPhone,
-            };
-            // Sync to D1
-            updateUserProfileInD1(u.id, {
-              bankAccountNo: newBankNo,
-              bankName: newBankName,
-              idCardNo: newIdCard,
-              phone: newPhone,
-            }).catch((err) => console.warn('Background backfill user bank info to D1:', err));
-          }
+        if (matchingApp?.phone) {
+          hasUpdates = true;
+          updatedUsers[i] = {
+            ...u,
+            phone: matchingApp.phone,
+          };
+          updateUserProfileInD1(u.id, {
+            phone: matchingApp.phone,
+          }).catch((err) => console.warn('Background backfill user phone to D1:', err));
         }
       }
     }
@@ -921,9 +908,7 @@ export default function App() {
     const targetDepartment = appInput.department || activeUser.department;
     const targetPhone = appInput.phone !== undefined ? appInput.phone : activeUser.phone;
     const targetEmail = appInput.email || activeUser.email;
-    const targetBankName = appInput.bankName || activeUser.bankName || 'ธนาคารกรุงไทย';
-    const targetBankAccountNo = appInput.bankAccountNo !== undefined ? appInput.bankAccountNo : (activeUser.bankAccountNo || '');
-    const targetIdCardNo = appInput.idCardNo !== undefined ? appInput.idCardNo : (activeUser.idCardNo || '');
+    const { bankName: _bn, bankAccountNo: _ba, idCardNo: _id, ...cleanAppInput } = appInput;
 
     const finalApp: ResearchApplication = {
       applicantName: targetApplicantName,
@@ -931,9 +916,6 @@ export default function App() {
       department: targetDepartment,
       phone: targetPhone,
       email: targetEmail,
-      bankName: targetBankName,
-      bankAccountNo: targetBankAccountNo,
-      idCardNo: targetIdCardNo,
       pdpaConsentAccepted: !isActuallyDraft,
       pdpaConsentDate: isActuallyDraft ? undefined : today,
       requestType: 'both',
@@ -960,7 +942,7 @@ export default function App() {
       lineNotified: false,
       calendarSynced: false,
       timeline: generateTimelineFor19Steps(isActuallyDraft ? 1 : 2),
-      ...appInput,
+      ...cleanAppInput,
       id: finalId,
       trackingNo: finalTrackingNo,
       status: isActuallyDraft ? 'draft' : 'submitted',
@@ -984,30 +966,21 @@ export default function App() {
     setEditingDraftApp(null);
     setFocusComplianceOnOpen(false);
 
-    // Automatically persist bank info and citizen ID back to researcher's profile in D1 & registeredUsers
-    if (targetEmail && (targetBankAccountNo || targetIdCardNo || targetPhone)) {
+    // Sync contact phone to researcher's profile if updated (no ID card / bank account stored)
+    if (targetEmail && targetPhone) {
       const targetUser = registeredUsers.find(
-        (u) => (u.email && u.email.trim().toLowerCase() === targetEmail.trim().toLowerCase()) ||
-               (u.name && targetApplicantName && u.name.trim() === targetApplicantName.trim())
+        (u) =>
+          (u.email && u.email.trim().toLowerCase() === targetEmail.trim().toLowerCase()) ||
+          (u.name && targetApplicantName && u.name.trim() === targetApplicantName.trim())
       );
 
       const targetKey = targetUser ? targetUser.id : targetEmail;
-      const needsProfileUpdate = targetUser
-        ? Boolean(
-            (targetBankAccountNo && targetUser.bankAccountNo !== targetBankAccountNo) ||
-            (targetBankName && targetUser.bankName !== targetBankName) ||
-            (targetIdCardNo && targetUser.idCardNo !== targetIdCardNo) ||
-            (targetPhone && targetUser.phone !== targetPhone)
-          )
-        : true;
+      const needsProfileUpdate = targetUser ? Boolean(targetPhone && targetUser.phone !== targetPhone) : true;
 
       if (needsProfileUpdate) {
         if (targetUser) {
           const updatedTargetUser: UserProfile = {
             ...targetUser,
-            bankAccountNo: targetBankAccountNo || targetUser.bankAccountNo,
-            bankName: targetBankName || targetUser.bankName,
-            idCardNo: targetIdCardNo || targetUser.idCardNo,
             phone: targetPhone || targetUser.phone,
           };
           const nextUsers = upsertRegisteredUser(updatedTargetUser);
@@ -1019,14 +992,10 @@ export default function App() {
           }
         }
 
-        // Asynchronously update irUser in Cloudflare D1
         updateUserProfileInD1(targetKey, {
-          bankAccountNo: targetBankAccountNo,
-          bankName: targetBankName,
-          idCardNo: targetIdCardNo,
           phone: targetPhone,
         }).catch((err) => {
-          console.warn('Auto-sync researcher profile bank info to D1 failed:', err);
+          console.warn('Auto-sync researcher profile phone to D1 failed:', err);
         });
       }
     }

@@ -105,9 +105,12 @@ export interface ResearchApplication {
   department: string; // ภาควิชา/หน่วยงาน
   phone: string; // เบอร์โทรศัพท์ภายใน
   email: string; // อีเมลผู้ใช้ (NU Account)
-  bankName: string; // ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร
-  bankAccountNo: string; // เลขที่บัญชีธนาคาร (10 หลัก)
-  idCardNo: string; // เลขประจำตัวประชาชน 13 หลัก
+  /** @deprecated ยกเลิกการจัดเก็บข้อมูลธนาคารและบัตรประชาชนในระบบออนไลน์ตามหลัก PDPA Data Minimization */
+  bankName?: string;
+  /** @deprecated ยกเลิกการจัดเก็บเลขที่บัญชีธนาคารในระบบออนไลน์ */
+  bankAccountNo?: string;
+  /** @deprecated ยกเลิกการจัดเก็บเลขประจำตัวประชาชนในระบบออนไลน์ */
+  idCardNo?: string;
   pdpaConsentAccepted?: boolean; // ได้รับความยินยอมตาม พ.ร.บ. คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562
   pdpaConsentDate?: string; // วันเวลาที่ให้ความยินยอม
 
@@ -265,9 +268,12 @@ export interface UserProfile {
   orcid?: string; // รหัส ORCID
   phone: string;
   email: string;
-  bankName: string;
-  bankAccountNo: string;
-  idCardNo: string;
+  /** @deprecated ยกเลิกการจัดเก็บชื่อธนาคารในระบบออนไลน์ */
+  bankName?: string;
+  /** @deprecated ยกเลิกการจัดเก็บเลขบัญชีธนาคารในระบบออนไลน์ */
+  bankAccountNo?: string;
+  /** @deprecated ยกเลิกการจัดเก็บเลขบัตรประชาชนในระบบออนไลน์ */
+  idCardNo?: string;
   role: UserRole;
   roles?: UserRole[]; // e.g. ['researcher', 'coordinator', 'admin']
   isNuAccount: boolean;

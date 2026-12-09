@@ -114,8 +114,8 @@ export const LINE_MILESTONES: Record<LineMilestoneType, MilestoneMeta> = {
     description: 'แจ้งเตือนทันทีเมื่องานคลังและการเงินโอนเงินรางวัล/ค่าตีพิมพ์เข้าบัญชีธนาคาร พร้อมแจ้งเลขฎีกาและยอดเงินสุทธิ',
     defaultMessage: (app) => ({
       title: `โอนเงินรางวัลและค่าตีพิมพ์เข้าบัญชีแล้ว [${app.trackingNo}]`,
-      statusText: `โอนเงินสำเร็จเข้าบัญชี ${app.bankName ? app.bankName.replace('ธนาคาร', 'ธ.') : 'ธนาคาร'} (ขั้นตอนที่ 11-12/12)`,
-      details: `โอนเข้าบัญชี: ${maskBankAccountNo(app.bankAccountNo)} | วันที่โอน: ${app.paymentDate || 'วันนี้'} | เลขที่ฎีกา: ${app.disbursementVoucherNo || 'ฎีกา 3606/70'} | ยอดสุทธิ: ${formatBaht(app.actualPaidAmount || app.totalClaimedAmount)}`,
+      statusText: `โอนเงินสำเร็จเข้าบัญชีธนาคารของผู้ขอรับทุน (ขั้นตอนที่ 11-12/12)`,
+      details: `วันที่โอน: ${app.paymentDate || 'วันนี้'} | เลขที่ฎีกา: ${app.disbursementVoucherNo || 'ฎีกา 3606/70'} | ยอดสุทธิ: ${formatBaht(app.actualPaidAmount || app.totalClaimedAmount)}`,
       notes: `ท่านสามารถคลิกปุ่มด้านล่างเพื่อเปิดดูหรือดาวน์โหลดสลิป/ใบรับเงินทางการของคณะแพทย์ได้ทันที`
     }),
   },
@@ -130,7 +130,7 @@ export const INITIAL_LINE_NOTIFICATION_LOG: LineNotificationRecord[] = [
     recipientName: 'ผศ.ดร.สมชาย ใจดี',
     recipientEmail: 'somchaij@nu.ac.th',
     amount: 55000,
-    details: 'โอนเข้าบัญชีธนาคาร xxx-x-xxxxx-7 ยอดสุทธิ 55,000 บาท (ฎีกา 3606/70)',
+    details: 'โอนเงินเข้าบัญชีธนาคารเรียบร้อย ยอดสุทธิ 55,000 บาท (ฎีกา 3606/70)',
     timestamp: '2026-03-23 14:15:22',
     channel: '@414jvrca',
     status: 'delivered',

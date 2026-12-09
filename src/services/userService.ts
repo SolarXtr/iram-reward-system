@@ -9,9 +9,7 @@ import { buildRewardApiHeaders } from './apiAuthHeaders';
 import { 
   getStoredUsersRegistry, 
   saveStoredUsersRegistry, 
-  upsertRegisteredUser,
-  getStoredUserProfile,
-  saveStoredUserProfile
+  stripDeprecatedUserPii
 } from '../data/userProfile';
 
 const API_BASE_URL = 'https://iram-backend.tinnakornh.workers.dev/api/users';
@@ -34,9 +32,9 @@ export async function fetchUsersFromD1(): Promise<UserProfile[]> {
     }
     const data: UserProfile[] = await response.json();
     if (Array.isArray(data) && data.length > 0) {
-      // Cache to localStorage for offline-first resilience
-      saveStoredUsersRegistry(data);
-      return data;
+      const sanitized = data.map((u) => stripDeprecatedUserPii(u));
+      saveStoredUsersRegistry(sanitized);
+      return sanitized;
     }
   } catch (error) {
     console.warn('Error fetching users from D1, using local registry cache:', error);
@@ -60,7 +58,7 @@ export async function fetchUserProfileByEmailFromD1(email: string): Promise<User
       throw new Error(`Failed to fetch profile: HTTP ${response.status}`);
     }
     const user: UserProfile = await response.json();
-    return user;
+    return stripDeprecatedUserPii(user);
   } catch (error) {
     console.warn(`Error fetching profile for ${email} from D1:`, error);
     const local = getStoredUsersRegistry().find((u) => u.email.toLowerCase() === email.toLowerCase());
@@ -77,6 +75,7 @@ export async function updateUserProfileInD1(userId: string, updates: Partial<Use
     throw new Error('ไม่พบรหัสผู้ใช้หรืออีเมลสำหรับการอัปเดตข้อมูล');
   }
 
+  const { bankName: _bn, bankAccountNo: _ba, idCardNo: _id, ...cleanUpdates } = updates;
   let lastError: Error = new Error('Cloud sync failed');
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -87,7 +86,7 @@ export async function updateUserProfileInD1(userId: string, updates: Partial<Use
           ...await getAuthHeaders(),
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(updates),
+        body: JSON.stringify(cleanUpdates),
       });
 
       if (response.ok) {
@@ -121,13 +120,14 @@ export async function updateUserProfileInD1(userId: string, updates: Partial<Use
  */
 export async function createUserInD1(user: Partial<UserProfile>): Promise<{ id: string; email: string }> {
   try {
+    const { bankName: _bn, bankAccountNo: _ba, idCardNo: _id, ...cleanUser } = user;
     const response = await fetch(API_BASE_URL, {
       method: 'POST',
       headers: {
         ...await getAuthHeaders(),
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(user),
+      body: JSON.stringify(cleanUser),
     });
 
     const result: unknown = await response.json().catch(() => null);

@@ -100,9 +100,6 @@ export const ResearcherActivationModal: React.FC<ResearcherActivationModalProps>
       : MED_DEPARTMENTS[0]
   );
   const [phone, setPhone] = useState(currentUser.phone || '');
-  const [idCardNo, setIdCardNo] = useState(currentUser.idCardNo || '');
-  const [bankName] = useState('ธนาคารกรุงศรีอยุธยา สาขามหาวิทยาลัยนเรศวร');
-  const [bankAccountNo, setBankAccountNo] = useState(currentUser.bankAccountNo || '');
   const [pdpaConsent, setPdpaConsent] = useState(true);
 
   if (!isOpen) return null;
@@ -127,10 +124,6 @@ export const ResearcherActivationModal: React.FC<ResearcherActivationModalProps>
       setErrorMessage('กรุณาระบุเบอร์โทรศัพท์ภายในหรือเบอร์มือถือสำหรับติดต่อ');
       return;
     }
-    if (!idCardNo.trim()) {
-      setErrorMessage('กรุณาระบุเลขประจำตัวประชาชน 13 หลัก สำหรับยืนยันตัวตนตามระเบียบการเงิน');
-      return;
-    }
     if (!pdpaConsent) {
       setErrorMessage('กรุณาให้ความยินยอมตาม พ.ร.บ. คุ้มครองข้อมูลส่วนบุคคล (PDPA)');
       return;
@@ -144,9 +137,6 @@ export const ResearcherActivationModal: React.FC<ResearcherActivationModalProps>
         academicPosition: academicPosition.trim(),
         department: department.trim(),
         phone: phone.trim(),
-        idCardNo: idCardNo.trim(),
-        bankName,
-        bankAccountNo: bankAccountNo.trim(),
         role: 'researcher',
         roles: Array.from(new Set([...(currentUser.roles || []), 'researcher' as const])),
         isNuAccount: true,
@@ -226,7 +216,7 @@ export const ResearcherActivationModal: React.FC<ResearcherActivationModalProps>
                 </li>
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5" />
-                  <span>เลขที่บัญชีธนาคารกรุงศรีอยุธยา <strong>สามารถกรอกตอนนี้หรือเว้นไว้กรอกภายหลังก่อนเบิกจ่ายได้</strong></span>
+                  <span>ตามหลัก <strong>PDPA Data Minimization</strong> ระบบ<strong>ไม่จัดเก็บเลขบัตรประชาชนและเลขบัญชีธนาคารออนไลน์</strong> (ใช้วิธีแนบสำเนาเอกสารพร้อมชุดเบิกจ่ายแทน)</span>
                 </li>
               </ul>
             </div>
@@ -369,28 +359,8 @@ export const ResearcherActivationModal: React.FC<ResearcherActivationModalProps>
                 </div>
               </div>
 
-              {/* National ID Card (13 digits) */}
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  เลขประจำตัวประชาชน (13 หลัก) <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <CreditCard className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    required
-                    maxLength={17}
-                    value={idCardNo}
-                    onChange={(e) => setIdCardNo(e.target.value)}
-                    placeholder="x-xxxx-xxxxx-xx-x"
-                    className="w-full pl-8 pr-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500 font-mono bg-white"
-                  />
-                </div>
-                <span className="text-[10px] text-slate-400">ใช้สำหรับยืนยันตัวตนและการเงิน</span>
-              </div>
-
               {/* Email (Readonly from SSO) */}
-              <div className="sm:col-span-2">
+              <div>
                 <label className="block font-semibold text-slate-700 mb-1">
                   อีเมลทางการมหาวิทยาลัยนเรศวร (@nu.ac.th)
                 </label>
@@ -402,27 +372,9 @@ export const ResearcherActivationModal: React.FC<ResearcherActivationModalProps>
                 />
               </div>
 
-              {/* Bank Account Number (OPTIONAL: กรอกหรือยังไม่กรอกก็ได้) */}
-              <div className="sm:col-span-2 p-3.5 bg-amber-50/50 rounded-xl border border-amber-200/70 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="font-semibold text-amber-950 flex items-center gap-1.5">
-                    <Lock className="w-3.5 h-3.5 text-amber-700" />
-                    <span>เลขที่บัญชีธนาคารกรุงศรีอยุธยา (สาขามหาวิทยาลัยนเรศวร)</span>
-                  </label>
-                  <span className="text-[10px] font-semibold text-amber-800 bg-amber-100 px-2 py-0.5 rounded border border-amber-300">
-                    กรอกหรือยังไม่กรอกก็ได้ (ไม่บังคับ)
-                  </span>
-                </div>
-                <input
-                  type="text"
-                  value={bankAccountNo}
-                  onChange={(e) => setBankAccountNo(e.target.value)}
-                  placeholder="เช่น 346-1-xxxxx-x (สามารถเว้นว่างไว้กรอกภายหลังก่อนทำเรื่องเบิกจ่ายได้)"
-                  className="w-full px-3 py-2 border border-amber-300/80 rounded-xl text-xs font-mono focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500 bg-white"
-                />
-                <p className="text-[10px] text-amber-800/80">
-                  💡 หากยังไม่มีหรือจำไม่ได้ สามารถเว้นว่างไว้และมาอัปเดตในหน้าโปรไฟล์ภายหลังได้
-                </p>
+              {/* PDPA Data Minimization Notice */}
+              <div className="sm:col-span-2 p-3 bg-emerald-50/70 rounded-xl border border-emerald-200 text-[11px] text-emerald-900 leading-relaxed">
+                <strong>คุ้มครองข้อมูลส่วนบุคคล (PDPA):</strong> ระบบไม่จัดเก็บเลขบัตรประจำตัวประชาชนและเลขบัญชีธนาคารในฐานข้อมูลออนไลน์ การเบิกจ่ายใช้วิธีแนบสำเนาเอกสารรับรองสำเนาถูกต้องพร้อมชุดคำขอโดยตรง
               </div>
 
               {/* PDPA Checkbox */}
