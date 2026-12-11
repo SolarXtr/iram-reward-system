@@ -395,6 +395,37 @@ export function parsePageCharge(formatted: string | number | null | undefined): 
   return isNaN(num) ? 0 : num;
 }
 
+/** งบประมาณที่คณะแพทยศาสตร์จัดสรรสำหรับเงินรางวัลและค่าตีพิมพ์ประจำปีงบประมาณ (5,000,000 บาท/ปี) */
+export const DEFAULT_FACULTY_ANNUAL_BUDGET = 5_000_000;
+
+/** กรอบวงเงินสูงสุดรายบุคคล ตามประกาศฯ ข้อ 12 (150,000 บาท/คน/ปีงบประมาณ) */
+export const RESEARCHER_PERSONAL_ANNUAL_QUOTA = 150_000;
+
+export const FACULTY_ANNUAL_BUDGET_BY_YEAR: Record<number, number> = {
+  2570: 5_000_000,
+  2569: 5_000_000,
+  2568: 5_000_000,
+};
+
+export function getFacultyAllocatedBudget(
+  fiscalYear?: number | string | null,
+  activeYearsForAll?: number[]
+): number {
+  if (!fiscalYear || fiscalYear === 'all') {
+    const years =
+      activeYearsForAll && activeYearsForAll.length > 0
+        ? activeYearsForAll
+        : [getCurrentThaiFiscalYear()];
+    return years.reduce(
+      (sum, fy) => sum + (FACULTY_ANNUAL_BUDGET_BY_YEAR[fy] ?? DEFAULT_FACULTY_ANNUAL_BUDGET),
+      0
+    );
+  }
+  const parsed = typeof fiscalYear === 'number' ? fiscalYear : parseInt(String(fiscalYear), 10);
+  if (!Number.isFinite(parsed)) return DEFAULT_FACULTY_ANNUAL_BUDGET;
+  return FACULTY_ANNUAL_BUDGET_BY_YEAR[parsed] ?? DEFAULT_FACULTY_ANNUAL_BUDGET;
+}
+
 /**
  * Returns the current Thai Buddhist Era fiscal year (1 Oct – 30 Sep).
  * e.g., Oct–Dec 2026 -> 2570; Jan–Sep 2027 -> 2570; Oct–Dec 2027 -> 2571.

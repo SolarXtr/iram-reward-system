@@ -18,8 +18,11 @@ export interface DuplicateCheckResult {
 const PUBLIC_QUARTILES: QuartileRank[] = ['Q1_Tier1', 'Q1', 'Q2', 'Q3', 'Q4', 'TCI_1', 'TCI_2'];
 
 /** Fetch aggregate dashboard values only; this endpoint must not return application records. */
-export async function fetchPublicRewardSummary(): Promise<PublicRewardSummary> {
-  const response = await fetch(`${API_BASE_URL}/public-summary`);
+export async function fetchPublicRewardSummary(fiscalYear?: number | 'all'): Promise<PublicRewardSummary> {
+  const url = fiscalYear
+    ? `${API_BASE_URL}/public-summary?fiscalYear=${encodeURIComponent(String(fiscalYear))}`
+    : `${API_BASE_URL}/public-summary`;
+  const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`Failed to fetch public summary: ${response.status}`);
   }
@@ -41,6 +44,34 @@ export async function fetchPublicRewardSummary(): Promise<PublicRewardSummary> {
     'pageChargeAmount',
   ];
   if (numericFields.some((field) => typeof summary[field] !== 'number' || !Number.isFinite(summary[field]) || (summary[field] as number) < 0)) {
+    throw new Error('Invalid public summary response');
+  }
+
+  const optionalNonNegativeFields = [
+    'allocatedBudget',
+    'committedAmount',
+    'committedCount',
+    'approvedPendingAmount',
+    'approvedPendingCount',
+    'underReviewAmount',
+    'underReviewCount',
+  ];
+  if (
+    optionalNonNegativeFields.some(
+      (field) =>
+        summary[field] !== undefined &&
+        (typeof summary[field] !== 'number' || !Number.isFinite(summary[field]) || (summary[field] as number) < 0)
+    )
+  ) {
+    throw new Error('Invalid public summary response');
+  }
+
+  const optionalSignedFields = ['remainingBudget', 'projectedRemainingBudget'];
+  if (
+    optionalSignedFields.some(
+      (field) => summary[field] !== undefined && (typeof summary[field] !== 'number' || !Number.isFinite(summary[field]))
+    )
+  ) {
     throw new Error('Invalid public summary response');
   }
 

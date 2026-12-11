@@ -19,11 +19,24 @@ import {
   ExternalLink,
   LogIn
 } from 'lucide-react';
-import { PublicRewardSummary, ResearchApplication, UserProfile, NuDisbursementRecord, UserRole } from '../types';
-import { formatBaht } from '../data/regulations';
+import {
+  PublicRewardSummary,
+  PublicRewardSummaryBucket,
+  ResearchApplication,
+  UserProfile,
+  NuDisbursementRecord,
+  UserRole,
+} from '../types';
+import {
+  formatBaht,
+  getCurrentThaiFiscalYear,
+  resolveApplicationFiscalYear,
+  getFacultyAllocatedBudget,
+  RESEARCHER_PERSONAL_ANNUAL_QUOTA,
+} from '../data/regulations';
 import { NuDisbursementTable } from './NuDisbursementTable';
 import { isSameDepartment } from '../utils/permissionUtils';
-import { get19StepDisplayInfo } from '../data/workflow19Steps';
+import { get19StepDisplayInfo, normalizeWorkflowStep } from '../data/workflow19Steps';
 
 interface DashboardViewProps {
   applications: ResearchApplication[];
@@ -61,66 +74,339 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onImportNuRecords,
 }) => {
   const isGuest = !currentUser;
-  const isResearcher = currentRole === 'researcher';
-  const isDeptSecretary = currentRole === 'dept_secretary';
+  const isResearcher = !isGuest && currentRole === 'researcher';
+  const isDeptSecretary = !isGuest && currentRole === 'dept_secretary';
   const userEmail = currentUser?.email?.trim().toLowerCase() || '';
   const isMyApplication = (application: ResearchApplication) => {
     const applicationEmail = application.email?.trim().toLowerCase();
     return Boolean(userEmail && applicationEmail && applicationEmail === userEmail);
   };
 
+  const currentThaiFy = React.useMemo(() => getCurrentThaiFiscalYear(), []);
+  const [selectedFiscalYear, setSelectedFiscalYear] = React.useState<string>(() =>
+    String(getCurrentThaiFiscalYear())
+  );
+
   const authorizedApplications = isGuest ? [] : statisticsApplications ?? applications;
-  const submittedAppsOnly = React.useMemo(() => {
+  const submittedAppsAllYears = React.useMemo(() => {
     return authorizedApplications.filter((application) => {
-      if (application.status === 'draft' || application.status === 'trash') return false;
+      if (
+        application.status === 'draft' ||
+        application.status === 'trash' ||
+        application.status === 'rejected'
+      ) {
+        return false;
+      }
+      if (isResearcher) {
+        return isMyApplication(application);
+      }
       if (isDeptSecretary) {
         return isSameDepartment(currentUser?.department, application.department) || isMyApplication(application);
       }
       return true;
     });
-  }, [authorizedApplications, isDeptSecretary, currentUser?.department, userEmail]);
-  const hasStatistics = isGuest ? Boolean(publicSummary) : submittedAppsOnly.length > 0;
+  }, [authorizedApplications, isResearcher, isDeptSecretary, currentUser?.department, userEmail]);
 
-  const totalApplications = isGuest ? publicSummary?.totalApplications ?? 0 : submittedAppsOnly.length;
-  const totalRequestedAmount = isGuest
-    ? publicSummary?.totalRequestedAmount ?? 0
-    : submittedAppsOnly.reduce((acc, application) => acc + (application.totalClaimedAmount || 0), 0);
-  const totalPaidAmount = isGuest
-    ? publicSummary?.paidAmount ?? 0
-    : submittedAppsOnly
-      .filter((application) => application.status === 'paid')
-      .reduce((acc, application) => acc + (application.actualPaidAmount || application.totalClaimedAmount || 0), 0);
-  const pendingStatuses = ['submitted', 'staff_verified', 'researcher_signed', 'admin_review', 'budget_verified', 'dean_approved', 'finance_processing'];
-  const totalPendingAmount = isGuest
-    ? publicSummary?.pendingAmount ?? 0
-    : submittedAppsOnly
-      .filter((application) => pendingStatuses.includes(application.status))
-      .reduce((acc, application) => acc + (application.totalClaimedAmount || 0), 0);
+  const availableFiscalYears = React.useMemo(() => {
+    const yearSet = new Set<number>([currentThaiFy, currentThaiFy - 1]);
+    if (isGuest) {
+      (publicSummary?.availableFiscalYears || []).forEach((fy) => {
+        if (Number.isFinite(fy) && fy > 2500) yearSet.add(fy);
+      });
+    } else {
+      submittedAppsAllYears.forEach((app) => {
+        const fy = resolveApplicationFiscalYear(app);
+        if (Number.isFinite(fy) && fy > 2500) yearSet.add(fy);
+      });
+    }
+    return Array.from(yearSet).sort((a, b) => b - a);
+  }, [isGuest, publicSummary?.availableFiscalYears, submittedAppsAllYears, currentThaiFy]);
 
-  const totalRewardsOnly = isGuest
-    ? publicSummary?.rewardAmount ?? 0
-    : submittedAppsOnly.reduce((acc, application) => acc + (application.claimedRewardAmount || 0), 0);
-  const totalPageChargesOnly = isGuest
-    ? publicSummary?.pageChargeAmount ?? 0
-    : submittedAppsOnly.reduce((acc, application) => acc + (application.approvedPageChargeAmount || 0), 0);
+  const activeYearsWithData = React.useMemo(() => {
+    const yearSet = new Set<number>([currentThaiFy]);
+    submittedAppsAllYears.forEach((app) => {
+      const fy = resolveApplicationFiscalYear(app);
+      if (Number.isFinite(fy) && fy > 2500) yearSet.add(fy);
+    });
+    return Array.from(yearSet).sort((a, b) => b - a);
+  }, [submittedAppsAllYears, currentThaiFy]);
 
-  // Status counts
-  const countPaid = isGuest
-    ? publicSummary?.paidCount ?? 0
-    : submittedAppsOnly.filter((application) => application.status === 'paid').length;
-  const countPending = isGuest
-    ? publicSummary?.pendingCount ?? 0
-    : submittedAppsOnly.filter((application) => pendingStatuses.includes(application.status)).length;
+  const submittedAppsOnly = React.useMemo(() => {
+    if (selectedFiscalYear === 'all') return submittedAppsAllYears;
+    return submittedAppsAllYears.filter(
+      (app) => String(resolveApplicationFiscalYear(app)) === selectedFiscalYear
+    );
+  }, [submittedAppsAllYears, selectedFiscalYear]);
 
-  // Quartile distribution
-  const q1Tier1Count = isGuest ? publicSummary?.quartileCounts.Q1_Tier1 ?? 0 : submittedAppsOnly.filter((application) => application.quartile === 'Q1_Tier1' || application.isTier1Top10).length;
-  const q1Count = isGuest ? publicSummary?.quartileCounts.Q1 ?? 0 : submittedAppsOnly.filter((application) => application.quartile === 'Q1' && !application.isTier1Top10).length;
-  const q2Count = isGuest ? publicSummary?.quartileCounts.Q2 ?? 0 : submittedAppsOnly.filter((application) => application.quartile === 'Q2').length;
-  const q3Count = isGuest ? publicSummary?.quartileCounts.Q3 ?? 0 : submittedAppsOnly.filter((application) => application.quartile === 'Q3').length;
-  const q4Count = isGuest ? publicSummary?.quartileCounts.Q4 ?? 0 : submittedAppsOnly.filter((application) => application.quartile === 'Q4').length;
+  const hasStatistics = isGuest ? Boolean(publicSummary) : true;
+
+  const activeGuestBucket: PublicRewardSummaryBucket | null = React.useMemo(() => {
+    if (!isGuest || !publicSummary) return null;
+    if (publicSummary.byFiscalYear) {
+      if (publicSummary.byFiscalYear[selectedFiscalYear]) {
+        return publicSummary.byFiscalYear[selectedFiscalYear];
+      }
+      const fallbackAllocated = getFacultyAllocatedBudget(selectedFiscalYear);
+      return {
+        allocatedBudget: fallbackAllocated,
+        totalApplications: 0,
+        totalRequestedAmount: 0,
+        committedAmount: 0,
+        committedCount: 0,
+        paidAmount: 0,
+        paidCount: 0,
+        approvedPendingAmount: 0,
+        approvedPendingCount: 0,
+        underReviewAmount: 0,
+        underReviewCount: 0,
+        pendingAmount: 0,
+        pendingCount: 0,
+        remainingBudget: fallbackAllocated,
+        projectedRemainingBudget: fallbackAllocated,
+        rewardAmount: 0,
+        pageChargeAmount: 0,
+        quartileCounts: {
+          Q1_Tier1: 0,
+          Q1: 0,
+          Q2: 0,
+          Q3: 0,
+          Q4: 0,
+          TCI_1: 0,
+          TCI_2: 0,
+        },
+      };
+    }
+    return publicSummary;
+  }, [isGuest, publicSummary, selectedFiscalYear]);
+
+  // 3-Bucket Financial & Budget Summary Computation
+  const budgetMetrics = React.useMemo(() => {
+    if (isGuest) {
+      const allocated =
+        activeGuestBucket?.allocatedBudget ?? getFacultyAllocatedBudget(selectedFiscalYear);
+      const totalApps = activeGuestBucket?.totalApplications ?? 0;
+      const requested = activeGuestBucket?.totalRequestedAmount ?? 0;
+      const paid = activeGuestBucket?.paidAmount ?? 0;
+      const paidCnt = activeGuestBucket?.paidCount ?? 0;
+      const approvedPending = activeGuestBucket?.approvedPendingAmount ?? 0;
+      const approvedPendingCnt = activeGuestBucket?.approvedPendingCount ?? 0;
+      const legacyPending = activeGuestBucket?.pendingAmount ?? 0;
+      const legacyPendingCnt = activeGuestBucket?.pendingCount ?? 0;
+      const underReview =
+        activeGuestBucket?.underReviewAmount ?? Math.max(0, legacyPending - approvedPending);
+      const underReviewCnt =
+        activeGuestBucket?.underReviewCount ?? Math.max(0, legacyPendingCnt - approvedPendingCnt);
+      const committed = activeGuestBucket?.committedAmount ?? paid + approvedPending;
+      const committedCnt = activeGuestBucket?.committedCount ?? paidCnt + approvedPendingCnt;
+      const remaining = activeGuestBucket?.remainingBudget ?? allocated - committed;
+      const projectedRemaining =
+        activeGuestBucket?.projectedRemainingBudget ?? allocated - (committed + underReview);
+      const rewardsOnly = activeGuestBucket?.rewardAmount ?? 0;
+      const pageChargesOnly = activeGuestBucket?.pageChargeAmount ?? 0;
+
+      return {
+        budgetCeiling: allocated,
+        totalApplications: totalApps,
+        totalRequestedAmount: requested,
+        committedAmount: committed,
+        committedCount: committedCnt,
+        totalPaidAmount: paid,
+        countPaid: paidCnt,
+        approvedPendingAmount: approvedPending,
+        approvedPendingCount: approvedPendingCnt,
+        underReviewAmount: underReview,
+        underReviewCount: underReviewCnt,
+        remainingBudget: remaining,
+        projectedRemainingBudget: projectedRemaining,
+        totalRewardsOnly: rewardsOnly,
+        totalPageChargesOnly: pageChargesOnly,
+      };
+    }
+
+    const budgetCeiling = isResearcher
+      ? selectedFiscalYear === 'all'
+        ? RESEARCHER_PERSONAL_ANNUAL_QUOTA * Math.max(1, activeYearsWithData.length)
+        : RESEARCHER_PERSONAL_ANNUAL_QUOTA
+      : getFacultyAllocatedBudget(selectedFiscalYear, activeYearsWithData);
+
+    let requested = 0;
+    let paid = 0;
+    let paidCnt = 0;
+    let approvedPending = 0;
+    let approvedPendingCnt = 0;
+    let underReview = 0;
+    let underReviewCnt = 0;
+    let rewardsOnly = 0;
+    let pageChargesOnly = 0;
+
+    for (const app of submittedAppsOnly) {
+      const tot = Number(app.totalClaimedAmount) || 0;
+      const actualPaid = Number(app.actualPaidAmount) || 0;
+      const rew = Number(app.claimedRewardAmount) || 0;
+      const page =
+        app.approvedPageChargeAmount !== undefined && app.approvedPageChargeAmount !== null
+          ? Number(app.approvedPageChargeAmount) || 0
+          : Number(app.claimedPageChargeAmount) || 0;
+      const step19 = normalizeWorkflowStep(app.currentStep || 1);
+      const isPaidApp =
+        app.paymentStatus === 'transferred' ||
+        app.status === 'paid' ||
+        app.status === 'closed' ||
+        step19 >= 18;
+      const isApprovedPendingApp =
+        !isPaidApp &&
+        (app.status === 'dean_approved' || app.status === 'finance_processing' || step19 >= 7);
+
+      requested += tot;
+      rewardsOnly += rew;
+      pageChargesOnly += page;
+
+      if (isPaidApp) {
+        paidCnt++;
+        paid += actualPaid > 0 ? actualPaid : tot;
+      } else if (isApprovedPendingApp) {
+        approvedPendingCnt++;
+        approvedPending += tot;
+      } else {
+        underReviewCnt++;
+        underReview += tot;
+      }
+    }
+
+    const committed = paid + approvedPending;
+    const committedCnt = paidCnt + approvedPendingCnt;
+    const remaining = budgetCeiling - committed;
+    const projectedRemaining = budgetCeiling - (committed + underReview);
+
+    return {
+      budgetCeiling,
+      totalApplications: submittedAppsOnly.length,
+      totalRequestedAmount: requested,
+      committedAmount: committed,
+      committedCount: committedCnt,
+      totalPaidAmount: paid,
+      countPaid: paidCnt,
+      approvedPendingAmount: approvedPending,
+      approvedPendingCount: approvedPendingCnt,
+      underReviewAmount: underReview,
+      underReviewCount: underReviewCnt,
+      remainingBudget: remaining,
+      projectedRemainingBudget: projectedRemaining,
+      totalRewardsOnly: rewardsOnly,
+      totalPageChargesOnly: pageChargesOnly,
+    };
+  }, [
+    isGuest,
+    activeGuestBucket,
+    selectedFiscalYear,
+    isResearcher,
+    activeYearsWithData,
+    submittedAppsOnly,
+  ]);
+
+  const {
+    budgetCeiling,
+    totalApplications,
+    totalRequestedAmount,
+    committedAmount,
+    committedCount,
+    totalPaidAmount,
+    countPaid,
+    approvedPendingAmount,
+    approvedPendingCount,
+    underReviewAmount,
+    underReviewCount,
+    remainingBudget,
+    projectedRemainingBudget,
+    totalRewardsOnly,
+    totalPageChargesOnly,
+  } = budgetMetrics;
+
+  const toBudgetPct = (amount: number) => (budgetCeiling > 0 ? (amount / budgetCeiling) * 100 : 0);
+  const formatPctLabel = (pct: number, rawAmount: number) => {
+    if (rawAmount === 0) return '0%';
+    if (pct > 0 && pct < 0.1) return '<0.1%';
+    return `${pct.toFixed(1)}%`;
+  };
+
+  const committedPct = toBudgetPct(committedAmount);
+  const totalRequestedPct = toBudgetPct(totalRequestedAmount);
+  const remainingPct = toBudgetPct(remainingBudget);
+
+  const paidBarPct = Math.min(100, Math.max(0, toBudgetPct(totalPaidAmount)));
+  const approvedPendingBarPct = Math.min(
+    Math.max(0, 100 - paidBarPct),
+    Math.max(0, toBudgetPct(approvedPendingAmount))
+  );
+  const underReviewBarPct = Math.min(
+    Math.max(0, 100 - paidBarPct - approvedPendingBarPct),
+    Math.max(0, toBudgetPct(underReviewAmount))
+  );
+
+  const rewardPlusPageTotal = totalRewardsOnly + totalPageChargesOnly;
+  const rewardRatioPct =
+    rewardPlusPageTotal > 0 ? (totalRewardsOnly / rewardPlusPageTotal) * 100 : 0;
+  const pageChargeRatioPct =
+    rewardPlusPageTotal > 0 ? (totalPageChargesOnly / rewardPlusPageTotal) * 100 : 0;
+
+  const remainingRatio = budgetCeiling > 0 ? remainingBudget / budgetCeiling : 0;
+  const remainingTone =
+    remainingBudget < 0 || remainingRatio < 0.1
+      ? {
+          valueText: 'text-rose-700',
+          iconBox: 'bg-rose-50 text-rose-600',
+          badge: 'bg-rose-100 text-rose-800 border-rose-200',
+          statusLabel: remainingBudget < 0 ? 'เกินกรอบงบประมาณ' : 'งบใกล้เต็ม (<10%)',
+        }
+      : remainingRatio < 0.3
+      ? {
+          valueText: 'text-amber-700',
+          iconBox: 'bg-amber-50 text-amber-600',
+          badge: 'bg-amber-100 text-amber-800 border-amber-200',
+          statusLabel: 'เฝ้าระวังงบประมาณ',
+        }
+      : {
+          valueText: 'text-emerald-700',
+          iconBox: 'bg-emerald-50 text-emerald-600',
+          badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+          statusLabel: 'งบประมาณเพียงพอ',
+        };
+
+  const periodBadgeLabel =
+    selectedFiscalYear === 'all'
+      ? `สะสมทุกปี (${activeYearsWithData.length} ปีงบ)`
+      : `ปีงบประมาณ ${selectedFiscalYear}`;
+  const periodSubtitleText =
+    selectedFiscalYear === 'all'
+      ? 'สะสมทุกปีงบประมาณ'
+      : `ประจำปีงบประมาณ ${selectedFiscalYear}`;
+
+  // Quartile distribution (scoped to selectedFiscalYear)
+  const guestQuartiles = activeGuestBucket?.quartileCounts;
+  const q1Tier1Count = isGuest
+    ? guestQuartiles?.Q1_Tier1 ?? 0
+    : submittedAppsOnly.filter(
+        (application) => application.quartile === 'Q1_Tier1' || application.isTier1Top10
+      ).length;
+  const q1Count = isGuest
+    ? guestQuartiles?.Q1 ?? 0
+    : submittedAppsOnly.filter(
+        (application) => application.quartile === 'Q1' && !application.isTier1Top10
+      ).length;
+  const q2Count = isGuest
+    ? guestQuartiles?.Q2 ?? 0
+    : submittedAppsOnly.filter((application) => application.quartile === 'Q2').length;
+  const q3Count = isGuest
+    ? guestQuartiles?.Q3 ?? 0
+    : submittedAppsOnly.filter((application) => application.quartile === 'Q3').length;
+  const q4Count = isGuest
+    ? guestQuartiles?.Q4 ?? 0
+    : submittedAppsOnly.filter((application) => application.quartile === 'Q4').length;
   const tciCount = isGuest
-    ? (publicSummary?.quartileCounts.TCI_1 ?? 0) + (publicSummary?.quartileCounts.TCI_2 ?? 0)
-    : submittedAppsOnly.filter((application) => application.quartile === 'TCI_1' || application.quartile === 'TCI_2').length;
+    ? (guestQuartiles?.TCI_1 ?? 0) + (guestQuartiles?.TCI_2 ?? 0)
+    : submittedAppsOnly.filter(
+        (application) => application.quartile === 'TCI_1' || application.quartile === 'TCI_2'
+      ).length;
 
   const displayedApplications = React.useMemo(() => {
     if (isGuest) return [];
@@ -134,105 +420,358 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     });
   }, [applications, isGuest, isResearcher, isDeptSecretary, currentUser?.department, userEmail]);
 
-  // Researcher personal quota calculation
-  const personalClaimedTotal = React.useMemo(() => {
-    if (!isResearcher) return 0;
-    return submittedAppsOnly.reduce((acc, application) => acc + (application.totalClaimedAmount || 0), 0);
-  }, [submittedAppsOnly, isResearcher]);
-
   return (
     <div className="space-y-6">
-      {!hasStatistics && (
+      {isGuest && !hasStatistics && (
         <p className="text-xs text-slate-500" role="status">
           {isLoadingPublicSummary ? 'กำลังโหลดข้อมูลสรุป...' : 'ยังไม่มีข้อมูลสรุปที่เปิดเผยได้'}
         </p>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Rewards and page charges */}
-        <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-sm hover:shadow transition-shadow">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">สัดส่วนเงินรางวัล : ค่าตีพิมพ์</span>
-            <div className="p-2 bg-purple-50 rounded-lg text-purple-600">
-              <Award className="w-5 h-5" />
+      {/* Executive Budget Header & Fiscal Year Selector */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white rounded-xl px-4 py-3 border border-slate-200/80 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="p-1.5 rounded-lg bg-slate-900 text-amber-400">
+            <Building className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-bold text-slate-900 font-prompt">
+                {isResearcher
+                  ? 'สรุปกรอบวงเงินสิทธิ์และคำขอรับเงินรางวัลรายบุคคล'
+                  : isDeptSecretary
+                  ? `สรุปคำขอเงินรางวัลและค่าตีพิมพ์ (${currentUser?.department || 'ระดับภาควิชา'})`
+                  : 'สรุปงบประมาณเงินรางวัลและค่าตีพิมพ์ คณะแพทยศาสตร์'}
+              </h2>
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                {periodBadgeLabel}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500">
+              {isResearcher
+                ? 'เพดานสิทธิ์ไม่เกิน 150,000 บาท/คน/ปีงบประมาณ ตามประกาศคณะแพทยศาสตร์ ข้อ 12'
+                : 'เรียงตามลำดับผู้บริหาร: งบประมาณจัดสรร → ยอดคำขอรวม → อนุมัติและเบิกจ่ายแล้ว → งบประมาณคงเหลือ'}
+            </p>
+          </div>
+        </div>
+
+        {/* Fiscal Year Filter Pills */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="text-xs font-medium text-slate-500 mr-1">ปีงบ:</span>
+          {availableFiscalYears.map((fy) => {
+            const fyKey = String(fy);
+            const isActive = selectedFiscalYear === fyKey;
+            return (
+              <button
+                key={fyKey}
+                type="button"
+                onClick={() => setSelectedFiscalYear(fyKey)}
+                aria-pressed={isActive}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all border ${
+                  isActive
+                    ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                ปี {fy}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setSelectedFiscalYear('all')}
+            aria-pressed={selectedFiscalYear === 'all'}
+            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all border ${
+              selectedFiscalYear === 'all'
+                ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
+                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            ทุกปี
+          </button>
+        </div>
+      </div>
+
+      {/* 4 Executive & Role-Aware Budget KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {/* Card 1: Allocated Budget / Personal Quota Ceiling */}
+        <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-sm hover:shadow transition-shadow flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-600">
+                {isResearcher
+                  ? '1. กรอบวงเงินสิทธิ์รายบุคคล'
+                  : isDeptSecretary
+                  ? '1. งบคณะฯ & สัดส่วนภาควิชา'
+                  : '1. งบประมาณที่คณะจัดสรร'}
+              </span>
+              <div className="p-2 bg-indigo-50 rounded-lg text-indigo-600 shrink-0">
+                <Layers className="w-5 h-5" />
+              </div>
+            </div>
+            <div className="mt-2.5">
+              <div className="text-2xl font-bold text-slate-900 tracking-tight font-prompt">
+                {hasStatistics ? formatBaht(budgetCeiling) : '—'}
+              </div>
+              <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
+                <span>
+                  {hasStatistics
+                    ? isDeptSecretary
+                      ? `ภาควิชาอนุมัติแล้ว ${formatPctLabel(committedPct, committedAmount)}`
+                      : `อนุมัติใช้แล้ว ${formatPctLabel(committedPct, committedAmount)}`
+                    : 'ไม่มีข้อมูล'}
+                </span>
+                {hasStatistics && (
+                  <span className="text-[11px] font-medium text-indigo-700">
+                    รวมคำขอ {formatPctLabel(totalRequestedPct, totalRequestedAmount)}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
-          <div className="mt-3">
-            <div className="flex justify-between items-baseline">
-              <span className="text-xs text-purple-700 font-semibold">รางวัล: {hasStatistics ? formatBaht(totalRewardsOnly) : '—'}</span>
-            </div>
-            <div className="flex justify-between items-baseline mt-1">
-              <span className="text-xs text-indigo-700 font-semibold">ค่าตีพิมพ์: {hasStatistics ? formatBaht(totalPageChargesOnly) : '—'}</span>
-            </div>
-            <div className="w-full bg-slate-100 rounded-full h-2 mt-2 flex overflow-hidden">
+
+          <div className="mt-3 pt-2.5 border-t border-slate-100">
+            <div
+              className="w-full bg-slate-100 rounded-full h-2.5 flex overflow-hidden"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.min(100, Math.round(committedPct))}
+              aria-label="สัดส่วนการใช้งบประมาณ"
+            >
               <div
-                className="bg-purple-600 h-full"
-                style={{ width: `${hasStatistics ? (totalRewardsOnly / (totalRequestedAmount || 1)) * 100 : 0}%` }}
-                title="เงินรางวัล"
+                className="bg-emerald-500 h-full transition-all duration-500"
+                style={{ width: `${hasStatistics ? paidBarPct : 0}%` }}
+                title={`โอนเงินสำเร็จแล้ว: ${formatBaht(totalPaidAmount)} (${countPaid} เรื่อง)`}
               />
               <div
-                className="bg-indigo-500 h-full"
-                style={{ width: `${hasStatistics ? (totalPageChargesOnly / (totalRequestedAmount || 1)) * 100 : 0}%` }}
-                title="ค่าตีพิมพ์ (Page Charge)"
+                className="bg-blue-500 h-full transition-all duration-500"
+                style={{ width: `${hasStatistics ? approvedPendingBarPct : 0}%` }}
+                title={`อนุมัติหลักการ/รอโอน: ${formatBaht(approvedPendingAmount)} (${approvedPendingCount} เรื่อง)`}
+              />
+              <div
+                className="bg-amber-400 h-full transition-all duration-500"
+                style={{ width: `${hasStatistics ? underReviewBarPct : 0}%` }}
+                title={`อยู่ระหว่างตรวจ/รออนุมัติ: ${formatBaht(underReviewAmount)} (${underReviewCount} เรื่อง)`}
               />
             </div>
-          </div>
-        </div>
-
-        {/* Card 2: Disbursed amount */}
-        <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-sm hover:shadow transition-shadow">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">ยอดการโอนเงิน</span>
-            <div className="p-2 bg-emerald-50 rounded-lg text-emerald-600">
-              <CheckCircle2 className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <div className="text-2xl font-bold text-emerald-700 tracking-tight font-prompt">
-              {hasStatistics ? formatBaht(totalPaidAmount) : '—'}
-            </div>
-            <div className="mt-1 flex items-center gap-1.5 text-xs text-emerald-600 font-medium">
-              <span>{hasStatistics ? `โอนเข้าบัญชีธนาคาร ${countPaid} รายการ` : 'ไม่มีข้อมูล'}</span>
+            <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] text-slate-500">
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                โอนแล้ว
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-blue-500" />
+                อนุมัติรอโอน
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-amber-400" />
+                รอพิจารณา
+              </span>
             </div>
           </div>
         </div>
 
-        {/* Card 3: Total requested amount */}
-        <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-sm hover:shadow transition-shadow">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">ยอดคำขอรวม</span>
-            <div className="p-2 bg-blue-50 rounded-lg text-blue-600">
-              <Banknote className="w-5 h-5" />
+        {/* Card 2: Total Requested (with Reward vs Page Charge breakdown) */}
+        <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-sm hover:shadow transition-shadow flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-600">
+                {isResearcher
+                  ? '2. ยอดคำขอของฉัน'
+                  : isDeptSecretary
+                  ? '2. ยอดคำขอรวมในภาควิชา'
+                  : '2. ยอดคำขอรวมทั้งหมด'}
+              </span>
+              <div className="p-2 bg-purple-50 rounded-lg text-purple-600 shrink-0">
+                <Award className="w-5 h-5" />
+              </div>
+            </div>
+            <div className="mt-2.5">
+              <div className="text-2xl font-bold text-slate-900 tracking-tight font-prompt">
+                {hasStatistics ? formatBaht(totalRequestedAmount) : '—'}
+              </div>
+              <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
+                <span>
+                  {hasStatistics ? `ยื่นขอทั้งหมด ${totalApplications} เรื่อง` : 'ไม่มีข้อมูล'}
+                </span>
+                {hasStatistics && (
+                  <span className="text-[11px] font-semibold text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded">
+                    {formatPctLabel(totalRequestedPct, totalRequestedAmount)} ของงบ
+                  </span>
+                )}
+              </div>
             </div>
           </div>
-          <div className="mt-3">
-            <div className="text-2xl font-bold text-slate-900 tracking-tight font-prompt">
-              {hasStatistics ? formatBaht(isResearcher ? personalClaimedTotal : totalRequestedAmount) : '—'}
+
+          <div className="mt-3 pt-2.5 border-t border-slate-100 space-y-1.5">
+            <div className="w-full bg-slate-100 rounded-full h-1.5 flex overflow-hidden">
+              <div
+                className="bg-purple-600 h-full transition-all duration-500"
+                style={{ width: `${hasStatistics ? rewardRatioPct : 0}%` }}
+                title={`เงินรางวัล: ${formatBaht(totalRewardsOnly)}`}
+              />
+              <div
+                className="bg-indigo-500 h-full transition-all duration-500"
+                style={{ width: `${hasStatistics ? pageChargeRatioPct : 0}%` }}
+                title={`ค่าตีพิมพ์: ${formatBaht(totalPageChargesOnly)}`}
+              />
             </div>
-            <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
-              <span>{hasStatistics ? (isResearcher ? `จำนวน ${totalApplications} เรื่อง` : isDeptSecretary ? `ใน${currentUser?.department || 'ภาควิชา'} ${totalApplications} โครงการ` : `ทั้งหมด ${totalApplications} โครงการ`) : 'ไม่มีข้อมูล'}</span>
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px]">
+              <span className="text-purple-700 font-semibold">
+                รางวัล: {hasStatistics ? formatBaht(totalRewardsOnly) : '—'}
+              </span>
+              <span className="text-indigo-700 font-semibold">
+                ค่าตีพิมพ์: {hasStatistics ? formatBaht(totalPageChargesOnly) : '—'}
+              </span>
+            </div>
+            <div className="text-[10px] text-amber-700 font-medium">
+              {hasStatistics
+                ? `รอตรวจ/รออนุมัติ ${underReviewCount} เรื่อง (${formatBaht(underReviewAmount)})`
+                : '—'}
             </div>
           </div>
         </div>
 
-        {/* Card 4: Pending amount */}
-        <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-sm hover:shadow transition-shadow">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">อยู่ระหว่างการพิจารณา</span>
-            <div className="p-2 bg-amber-50 rounded-lg text-amber-600">
-              <Clock className="w-5 h-5" />
+        {/* Card 3: Approved & Disbursed (Committed = Transferred + Approved Pending Transfer) */}
+        <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-sm hover:shadow transition-shadow flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-600">
+                {isResearcher
+                  ? '3. อนุมัติและรับโอนแล้ว'
+                  : isDeptSecretary
+                  ? '3. อนุมัติและเบิกจ่ายแล้ว (ภาควิชา)'
+                  : '3. อนุมัติและเบิกจ่ายแล้ว'}
+              </span>
+              <div className="p-2 bg-emerald-50 rounded-lg text-emerald-600 shrink-0">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+            </div>
+            <div className="mt-2.5">
+              <div className="text-2xl font-bold text-emerald-700 tracking-tight font-prompt">
+                {hasStatistics ? formatBaht(committedAmount) : '—'}
+              </div>
+              <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
+                <span>
+                  {hasStatistics ? `อนุมัติสะสม ${committedCount} เรื่อง` : 'ไม่มีข้อมูล'}
+                </span>
+                {hasStatistics && (
+                  <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                    {formatPctLabel(committedPct, committedAmount)} ของงบ
+                  </span>
+                )}
+              </div>
             </div>
           </div>
-          <div className="mt-3">
-            <div className="text-2xl font-bold text-amber-700 tracking-tight font-prompt">
-              {hasStatistics ? formatBaht(totalPendingAmount) : '—'}
+
+          <div className="mt-3 pt-2.5 border-t border-slate-100 space-y-1 text-[11px]">
+            <div className="flex items-center justify-between gap-1">
+              <span className="inline-flex items-center gap-1.5 text-slate-600">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                <span>โอนเงินแล้ว ({hasStatistics ? countPaid : 0} เรื่อง)</span>
+              </span>
+              <span className="font-bold text-emerald-700">
+                {hasStatistics ? formatBaht(totalPaidAmount) : '—'}
+              </span>
             </div>
-            <div className="mt-1 flex items-center gap-1.5 text-xs text-amber-600 font-medium">
-              <span>{hasStatistics ? `รอพิจารณา ${countPending} รายการ` : 'ไม่มีข้อมูล'}</span>
+            <div className="flex items-center justify-between gap-1">
+              <span className="inline-flex items-center gap-1.5 text-slate-600">
+                <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
+                <span>อนุมัติรอโอน/ฎีกา ({hasStatistics ? approvedPendingCount : 0} เรื่อง)</span>
+              </span>
+              <span className="font-bold text-blue-700">
+                {hasStatistics ? formatBaht(approvedPendingAmount) : '—'}
+              </span>
             </div>
           </div>
         </div>
+
+        {/* Card 4: Remaining Budget (or Dept Under-Review for Dept Secretary) */}
+        {isDeptSecretary ? (
+          <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-sm hover:shadow transition-shadow flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-600">
+                  4. รอตรวจ/รออนุมัติ (ภาควิชา)
+                </span>
+                <div className="p-2 bg-amber-50 rounded-lg text-amber-600 shrink-0">
+                  <Clock className="w-5 h-5" />
+                </div>
+              </div>
+              <div className="mt-2.5">
+                <div className="text-2xl font-bold text-amber-700 tracking-tight font-prompt">
+                  {hasStatistics ? formatBaht(underReviewAmount) : '—'}
+                </div>
+                <div className="mt-1 flex items-center justify-between text-xs text-amber-700 font-medium">
+                  <span>รอตรวจ/รออนุมัติหลักการ {underReviewCount} เรื่อง</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-3 pt-2.5 border-t border-slate-100 text-[10px] text-slate-500 leading-relaxed">
+              หมายเหตุ: งบประมาณคงเหลือระดับคณะฯ คำนวณรวมทุกภาควิชาจากกรอบ{' '}
+              <strong className="text-slate-700">{formatBaht(budgetCeiling)}</strong>
+            </div>
+          </div>
+        ) : (
+          <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-sm hover:shadow transition-shadow flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-600">
+                  {isResearcher ? '4. วงเงินสิทธิ์คงเหลือ' : '4. งบประมาณคงเหลือ'}
+                </span>
+                <div className={`p-2 rounded-lg shrink-0 ${remainingTone.iconBox}`}>
+                  {remainingBudget < 0 ? (
+                    <AlertCircle className="w-5 h-5" />
+                  ) : (
+                    <Banknote className="w-5 h-5" />
+                  )}
+                </div>
+              </div>
+              <div className="mt-2.5">
+                <div
+                  className={`text-2xl font-bold tracking-tight font-prompt ${
+                    hasStatistics ? remainingTone.valueText : 'text-slate-900'
+                  }`}
+                >
+                  {hasStatistics ? formatBaht(remainingBudget) : '—'}
+                </div>
+                <div className="mt-1 flex items-center justify-between gap-1 text-xs">
+                  <span className="text-slate-500">
+                    {hasStatistics
+                      ? `คงเหลือ ${
+                          remainingBudget === 0
+                            ? '0%'
+                            : `${remainingPct.toFixed(1)}%`
+                        }`
+                      : 'ไม่มีข้อมูล'}
+                  </span>
+                  {hasStatistics && (
+                    <span
+                      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${remainingTone.badge}`}
+                    >
+                      {remainingTone.statusLabel}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-3 pt-2.5 border-t border-slate-100 text-[11px] space-y-0.5">
+              <div className="text-slate-500">
+                คาดการณ์หลังหักรอพิจารณา ({hasStatistics ? underReviewCount : 0} เรื่อง):
+              </div>
+              <div
+                className={`font-bold ${
+                  projectedRemainingBudget < 0 ? 'text-rose-700' : 'text-slate-800'
+                }`}
+              >
+                {hasStatistics ? `คงเหลือสุทธิ ${formatBaht(projectedRemainingBudget)}` : '—'}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Quartile Breakdown & Process Milestones */}
@@ -245,9 +784,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 การกระจายตัวบทความตามฐานข้อมูลและ Quartile
               </h3>
               <p className="text-xs text-slate-500">
-                {isDeptSecretary
-                  ? `วารสารวิชาการที่ได้รับการตีพิมพ์ (${currentUser?.department || 'ระดับภาควิชา'}) ประจำปีงบประมาณ 2570`
-                  : 'วารสารวิชาการที่ได้รับการตีพิมพ์ คณะแพทยศาสตร์ ประจำปีงบประมาณ 2570'}
+                {isResearcher
+                  ? `บทความวิจัยที่ยื่นขอรับการสนับสนุนของท่าน ${periodSubtitleText}`
+                  : isDeptSecretary
+                  ? `วารสารวิชาการที่ได้รับการตีพิมพ์ (${currentUser?.department || 'ระดับภาควิชา'}) ${periodSubtitleText}`
+                  : `วารสารวิชาการที่ได้รับการตีพิมพ์ คณะแพทยศาสตร์ ${periodSubtitleText}`}
               </p>
             </div>
             <span className="text-xs px-2.5 py-1 bg-slate-100 text-slate-600 rounded-lg font-medium">

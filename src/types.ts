@@ -26,16 +26,31 @@ export type DatabaseName =
 
 export type QuartileRank = 'Q1_Tier1' | 'Q1' | 'Q2' | 'Q3' | 'Q4' | 'TCI_1' | 'TCI_2';
 
-export interface PublicRewardSummary {
+export interface PublicRewardSummaryBucket {
+  allocatedBudget?: number;
   totalApplications: number;
   totalRequestedAmount: number;
+  committedAmount?: number;
+  committedCount?: number;
   paidAmount: number;
   paidCount: number;
+  approvedPendingAmount?: number;
+  approvedPendingCount?: number;
+  underReviewAmount?: number;
+  underReviewCount?: number;
   pendingAmount: number;
   pendingCount: number;
+  remainingBudget?: number;
+  projectedRemainingBudget?: number;
   rewardAmount: number;
   pageChargeAmount: number;
   quartileCounts: Record<QuartileRank, number>;
+}
+
+export interface PublicRewardSummary extends PublicRewardSummaryBucket {
+  fiscalYear?: number | 'all';
+  availableFiscalYears?: number[];
+  byFiscalYear?: Record<string, PublicRewardSummaryBucket>;
 }
 
 export type WorkflowStepId = 
