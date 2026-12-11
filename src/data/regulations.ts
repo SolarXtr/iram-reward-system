@@ -396,6 +396,16 @@ export function parsePageCharge(formatted: string | number | null | undefined): 
 }
 
 /**
+ * Returns the current Thai Buddhist Era fiscal year (1 Oct – 30 Sep).
+ * e.g., Oct–Dec 2026 -> 2570; Jan–Sep 2027 -> 2570; Oct–Dec 2027 -> 2571.
+ */
+export function getCurrentThaiFiscalYear(now: Date = new Date()): number {
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1;
+  return month >= 10 ? year + 544 : year + 543;
+}
+
+/**
  * Extract 2-digit Buddhist Era fiscal year string
  * e.g. 2569 -> "69", 2570 -> "70", 2568 -> "68"
  */

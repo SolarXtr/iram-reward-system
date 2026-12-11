@@ -26,6 +26,7 @@ import { NuEditModal } from './NuEditModal';
 import { NuImportModal } from './NuImportModal';
 import { isSameDepartment } from '../utils/permissionUtils';
 import { deduplicateNuDisbursementList } from '../utils/nuDeduplicationUtils';
+import { getCurrentThaiFiscalYear, resolveNuFiscalYear } from '../data/regulations';
 
 interface NuDisbursementTableProps {
   records: NuDisbursementRecord[];
@@ -48,9 +49,10 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
   onImportRecords,
   onOpenFacultyDoc,
 }) => {
+  const currentFiscalYearStr = useMemo(() => String(getCurrentThaiFiscalYear()), []);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [fiscalYearFilter, setFiscalYearFilter] = useState<string>('all');
+  const [fiscalYearFilter, setFiscalYearFilter] = useState<string>(() => String(getCurrentThaiFiscalYear()));
   const [facultyStatusFilter, setFacultyStatusFilter] = useState<string>('all');
   const [sortField, setSortField] = useState<'submissionDate' | 'articleTitle' | 'researcherName' | 'fiscalYear' | 'totalAmount' | 'facultyTotalAmount'>('submissionDate');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
@@ -101,21 +103,38 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
     return uniqueRecords.filter(isMyOwn);
   }, [uniqueRecords, currentUser, canViewAll, isDeptSecretary]);
 
+  // Available Fiscal Year options (always includes current fiscal year + 2570/2569/2568 + any year in data, sorted descending)
+  const fiscalYearOptions = useMemo(() => {
+    const yearSet = new Set<string>([currentFiscalYearStr, '2570', '2569', '2568']);
+    scopedRecords.forEach((r) => {
+      const fy = resolveNuFiscalYear(r);
+      if (fy) yearSet.add(String(fy));
+    });
+    const sortedYears = Array.from(yearSet).sort((a, b) => Number(b) - Number(a));
+    return [
+      { id: 'all', label: 'ทุกปี' },
+      ...sortedYears.map((y) => ({ id: y, label: `ปี ${y}` })),
+    ];
+  }, [scopedRecords, currentFiscalYearStr]);
+
+  // Records scoped to the selected Fiscal Year (drives both KPI summary cards and table filtering)
+  const fiscalYearScopedRecords = useMemo(() => {
+    if (fiscalYearFilter === 'all') return scopedRecords;
+    return scopedRecords.filter((r) => {
+      const fy = String(resolveNuFiscalYear(r) || r.fiscalYear || currentFiscalYearStr);
+      return fy === fiscalYearFilter;
+    });
+  }, [scopedRecords, fiscalYearFilter, currentFiscalYearStr]);
+
   // Search, Filter & Sort
   const filteredAndSortedRecords = useMemo(() => {
-    const list = scopedRecords.filter((r) => {
-      // 1. Fiscal Year Filter
-      if (fiscalYearFilter !== 'all') {
-        const fy = r.fiscalYear ? String(r.fiscalYear) : '2570';
-        if (fy !== fiscalYearFilter) return false;
-      }
-
-      // 2. NU Status Filter
+    const list = fiscalYearScopedRecords.filter((r) => {
+      // 1. NU Status Filter
       if (statusFilter !== 'all') {
         const isNuPaid = Boolean(r.status?.includes('จ่ายเงินแล้ว') || r.isNuPaidConfirmed);
         const isFacPaid = Boolean(r.facultyStatus === 'paid' || r.disbursementVoucherNo || r.fiscalYear === 2569);
         const hasNuClaim = (r.totalAmount || 0) > 0 || isNuPaid;
-        const isNotEligibleNu = isFacPaid && !isNuPaid && !hasNuClaim;
+        const isNotEligibleNu = (isFacPaid && !isNuPaid && !hasNuClaim) || Boolean(r.status?.includes('ไม่เข้าเกณฑ์'));
 
         if (statusFilter === 'not_eligible' && !isNotEligibleNu) return false;
         if (statusFilter === 'paid' && !isNuPaid) return false;
@@ -124,7 +143,7 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
         if (statusFilter === 'shipping' && !r.status.includes('จัดส่งเอกสาร') && !r.status.includes('เข้าระบบ')) return false;
       }
 
-      // 3. Faculty Status Filter
+      // 2. Faculty Status Filter
       if (facultyStatusFilter !== 'all') {
         const isFacPaid = Boolean(r.facultyStatus === 'paid' || r.disbursementVoucherNo || r.fiscalYear === 2569);
         if (facultyStatusFilter === 'paid' && !isFacPaid) return false;
@@ -164,21 +183,27 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
       }
       return sortDirection === 'asc' ? comparison : -comparison;
     });
-  }, [scopedRecords, fiscalYearFilter, statusFilter, facultyStatusFilter, searchQuery, sortField, sortDirection]);
+  }, [fiscalYearScopedRecords, statusFilter, facultyStatusFilter, searchQuery, sortField, sortDirection]);
 
-  // Summary Metrics
+  // Summary Metrics (dynamically reflects selected fiscalYearFilter: ทุกปี / 2570 / 2569 / 2568)
   const metrics = useMemo(() => {
-    const total = scopedRecords.length;
-    const countPaid = scopedRecords.filter(r => r.status.includes('จ่ายเงินแล้ว')).length;
-    const countApproved = scopedRecords.filter(r => r.status.includes('อนุมัติแล้ว')).length;
+    const isPaidRow = (r: NuDisbursementRecord) =>
+      Boolean(r.status?.includes('จ่ายเงินแล้ว') || r.isNuPaidConfirmed);
+    const total = fiscalYearScopedRecords.length;
+    const countPaid = fiscalYearScopedRecords.filter(isPaidRow).length;
+    const countApproved = fiscalYearScopedRecords.filter(
+      (r) => !isPaidRow(r) && Boolean(r.status?.includes('อนุมัติแล้ว'))
+    ).length;
     const countPending = total - countPaid - countApproved;
-    const sumTotalAmount = scopedRecords.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
-    const sumPaidAmount = scopedRecords
-      .filter(r => r.status.includes('จ่ายเงินแล้ว'))
+    const sumTotalAmount = fiscalYearScopedRecords.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
+    const sumPaidAmount = fiscalYearScopedRecords
+      .filter(isPaidRow)
       .reduce((sum, r) => sum + (r.totalAmount || 0), 0);
 
     return { total, countPaid, countApproved, countPending, sumTotalAmount, sumPaidAmount };
-  }, [scopedRecords]);
+  }, [fiscalYearScopedRecords]);
+
+  const activeFiscalYearLabel = fiscalYearFilter === 'all' ? 'ทุกปี' : `ปี ${fiscalYearFilter}`;
 
   const getStatusBadge = (r: NuDisbursementRecord) => {
     const status = r.status || '';
@@ -332,23 +357,51 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
         </div>
       </div>
 
-      {/* 2. Quick KPI Cards */}
+      {/* 2. Quick KPI Cards (Dynamic by selected Fiscal Year) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80">
-          <span className="text-[11px] text-slate-500 font-medium block">คำขอ มน. ทั้งหมด</span>
-          <span className="text-lg font-bold text-slate-900 font-prompt">{metrics.total} <span className="text-xs font-normal text-slate-500">เรื่อง</span></span>
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[11px] text-slate-500 font-medium">คำขอ มน. ทั้งหมด</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-700 font-semibold">
+              {activeFiscalYearLabel}
+            </span>
+          </div>
+          <span className="text-lg font-bold text-slate-900 font-prompt mt-0.5 block">
+            {metrics.total} <span className="text-xs font-normal text-slate-500">เรื่อง</span>
+          </span>
         </div>
         <div className="p-3 bg-amber-50/60 rounded-xl border border-amber-200/80">
-          <span className="text-[11px] text-amber-800 font-medium block">อยู่ระหว่างดำเนินการ</span>
-          <span className="text-lg font-bold text-amber-900 font-prompt">{metrics.countPending} <span className="text-xs font-normal text-amber-700">เรื่อง</span></span>
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[11px] text-amber-800 font-medium">อยู่ระหว่างดำเนินการ</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">
+              {activeFiscalYearLabel}
+            </span>
+          </div>
+          <span className="text-lg font-bold text-amber-900 font-prompt mt-0.5 block">
+            {metrics.countPending} <span className="text-xs font-normal text-amber-700">เรื่อง</span>
+          </span>
         </div>
         <div className="p-3 bg-blue-50/60 rounded-xl border border-blue-200/80">
-          <span className="text-[11px] text-blue-800 font-medium block">อนุมัติแล้ว</span>
-          <span className="text-lg font-bold text-blue-900 font-prompt">{metrics.countApproved} <span className="text-xs font-normal text-blue-700">เรื่อง</span></span>
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[11px] text-blue-800 font-medium">อนุมัติแล้ว</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-semibold">
+              {activeFiscalYearLabel}
+            </span>
+          </div>
+          <span className="text-lg font-bold text-blue-900 font-prompt mt-0.5 block">
+            {metrics.countApproved} <span className="text-xs font-normal text-blue-700">เรื่อง</span>
+          </span>
         </div>
         <div className="p-3 bg-emerald-50/70 rounded-xl border border-emerald-200/80">
-          <span className="text-[11px] text-emerald-800 font-medium block">โอนเงินสำเร็จแล้ว</span>
-          <span className="text-lg font-bold text-emerald-900 font-prompt">{metrics.countPaid} <span className="text-xs font-normal text-emerald-700">เรื่อง</span></span>
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[11px] text-emerald-800 font-medium">โอนเงินสำเร็จแล้ว</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">
+              {activeFiscalYearLabel}
+            </span>
+          </div>
+          <span className="text-lg font-bold text-emerald-900 font-prompt mt-0.5 block">
+            {metrics.countPaid} <span className="text-xs font-normal text-emerald-700">เรื่อง</span>
+          </span>
         </div>
       </div>
 
@@ -368,12 +421,7 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
         {/* Fiscal Year Filter Buttons */}
         <div className="flex items-center gap-1.5 overflow-x-auto text-xs pb-1 sm:pb-0">
           <span className="text-slate-400 text-[11px] shrink-0 font-medium">ปีงบฯ:</span>
-          {[
-            { id: 'all', label: 'ทุกปี' },
-            { id: '2570', label: 'ปี 2570' },
-            { id: '2569', label: 'ปี 2569' },
-            { id: '2568', label: 'ปี 2568' },
-          ].map(fy => (
+          {fiscalYearOptions.map((fy) => (
             <button
               key={fy.id}
               onClick={() => setFiscalYearFilter(fy.id)}
