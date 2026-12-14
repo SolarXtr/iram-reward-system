@@ -450,7 +450,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <p className="text-[11px] text-slate-500">
               {isResearcher
                 ? 'เพดานสิทธิ์ไม่เกิน 150,000 บาท/คน/ปีงบประมาณ ตามประกาศคณะแพทยศาสตร์ ข้อ 12'
-                : 'เรียงตามลำดับผู้บริหาร: งบประมาณจัดสรร → ยอดคำขอรวม → อนุมัติและเบิกจ่ายแล้ว → งบประมาณคงเหลือ'}
+                : 'เรียงตามลำดับผู้บริหาร: งบประมาณจัดสรร → ยอดคำขอรวม → อนุมัติและเบิกจ่าย → งบประมาณคงเหลือ'}
             </p>
           </div>
         </div>
@@ -641,8 +641,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {isResearcher
                   ? '3. อนุมัติและรับโอนแล้ว'
                   : isDeptSecretary
-                  ? '3. อนุมัติและเบิกจ่ายแล้ว (ภาควิชา)'
-                  : '3. อนุมัติและเบิกจ่ายแล้ว'}
+                  ? '3. อนุมัติและเบิกจ่าย (ภาควิชา)'
+                  : '3. อนุมัติและเบิกจ่าย'}
               </span>
               <div className="p-2 bg-emerald-50 rounded-lg text-emerald-600 shrink-0">
                 <CheckCircle2 className="w-5 h-5" />
