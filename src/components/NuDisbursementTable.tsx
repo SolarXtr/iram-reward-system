@@ -19,7 +19,8 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
-  Trash2
+  Trash2,
+  X
 } from 'lucide-react';
 import { NuDisbursementRecord, ResearchApplication, UserProfile, UserRole } from '../types';
 import { NuEditModal } from './NuEditModal';
@@ -151,15 +152,28 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
       }
 
       if (!searchQuery.trim()) return true;
-      const q = searchQuery.toLowerCase();
+      const q = searchQuery.trim().toLowerCase();
+      const isNuPaid = Boolean(r.status?.includes('จ่ายเงินแล้ว') || r.isNuPaidConfirmed);
+      const isFacPaid = Boolean(r.facultyStatus === 'paid' || r.disbursementVoucherNo || r.fiscalYear === 2569);
+      const hasNuClaim = (r.totalAmount || 0) > 0 || isNuPaid;
+      const computedStatusText =
+        isFacPaid && !isNuPaid && !hasNuClaim
+          ? 'ไม่เข้าเกณฑ์ มน.'
+          : isNuPaid
+          ? 'จ่ายเงินแล้ว'
+          : r.status || 'อยู่ระหว่างจัดส่งเอกสาร';
+
       return (
-        r.researcherName.toLowerCase().includes(q) ||
-        r.articleTitle.toLowerCase().includes(q) ||
-        r.status.toLowerCase().includes(q) ||
-        (r.disbursementVoucherNo && r.disbursementVoucherNo.toLowerCase().includes(q)) ||
-        (r.nuDisbursementVoucherNo && r.nuDisbursementVoucherNo.toLowerCase().includes(q)) ||
-        (r.matchedFacultyTrackingNo && r.matchedFacultyTrackingNo.toLowerCase().includes(q)) ||
-        (r.facultyTrackingNo && r.facultyTrackingNo.toLowerCase().includes(q))
+        (r.researcherName || '').toLowerCase().includes(q) ||
+        (r.articleTitle || '').toLowerCase().includes(q) ||
+        (r.status || '').toLowerCase().includes(q) ||
+        computedStatusText.toLowerCase().includes(q) ||
+        (r.department || '').toLowerCase().includes(q) ||
+        (r.doi || '').toLowerCase().includes(q) ||
+        (r.disbursementVoucherNo || '').toLowerCase().includes(q) ||
+        (r.nuDisbursementVoucherNo || '').toLowerCase().includes(q) ||
+        (r.matchedFacultyTrackingNo || '').toLowerCase().includes(q) ||
+        (r.facultyTrackingNo || '').toLowerCase().includes(q)
       );
     });
 
@@ -185,25 +199,27 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
     });
   }, [fiscalYearScopedRecords, statusFilter, facultyStatusFilter, searchQuery, sortField, sortDirection]);
 
-  // Summary Metrics (dynamically reflects selected fiscalYearFilter: ทุกปี / 2570 / 2569 / 2568)
+  // Summary Metrics (dynamically reflects fiscalYearFilter, searchQuery, and status filters)
   const metrics = useMemo(() => {
     const isPaidRow = (r: NuDisbursementRecord) =>
       Boolean(r.status?.includes('จ่ายเงินแล้ว') || r.isNuPaidConfirmed);
-    const total = fiscalYearScopedRecords.length;
-    const countPaid = fiscalYearScopedRecords.filter(isPaidRow).length;
-    const countApproved = fiscalYearScopedRecords.filter(
+    const total = filteredAndSortedRecords.length;
+    const countPaid = filteredAndSortedRecords.filter(isPaidRow).length;
+    const countApproved = filteredAndSortedRecords.filter(
       (r) => !isPaidRow(r) && Boolean(r.status?.includes('อนุมัติแล้ว'))
     ).length;
     const countPending = total - countPaid - countApproved;
-    const sumTotalAmount = fiscalYearScopedRecords.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
-    const sumPaidAmount = fiscalYearScopedRecords
+    const sumTotalAmount = filteredAndSortedRecords.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
+    const sumPaidAmount = filteredAndSortedRecords
       .filter(isPaidRow)
       .reduce((sum, r) => sum + (r.totalAmount || 0), 0);
 
     return { total, countPaid, countApproved, countPending, sumTotalAmount, sumPaidAmount };
-  }, [fiscalYearScopedRecords]);
+  }, [filteredAndSortedRecords]);
 
   const activeFiscalYearLabel = fiscalYearFilter === 'all' ? 'ทุกปี' : `ปี ${fiscalYearFilter}`;
+  const hasSearchOrFilter = Boolean(searchQuery.trim()) || statusFilter !== 'all' || facultyStatusFilter !== 'all';
+  const activeCardFilterLabel = hasSearchOrFilter ? `${activeFiscalYearLabel} • กรองผล` : activeFiscalYearLabel;
 
   const getStatusBadge = (r: NuDisbursementRecord) => {
     const status = r.status || '';
@@ -357,13 +373,13 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
         </div>
       </div>
 
-      {/* 2. Quick KPI Cards (Dynamic by selected Fiscal Year) */}
+      {/* 2. Quick KPI Cards (Dynamic by Fiscal Year, Search & Status Filters) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80">
           <div className="flex items-center justify-between gap-1">
             <span className="text-[11px] text-slate-500 font-medium">คำขอ มน. ทั้งหมด</span>
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-700 font-semibold">
-              {activeFiscalYearLabel}
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-700 font-semibold whitespace-nowrap">
+              {activeCardFilterLabel}
             </span>
           </div>
           <span className="text-lg font-bold text-slate-900 font-prompt mt-0.5 block">
@@ -373,8 +389,8 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
         <div className="p-3 bg-amber-50/60 rounded-xl border border-amber-200/80">
           <div className="flex items-center justify-between gap-1">
             <span className="text-[11px] text-amber-800 font-medium">อยู่ระหว่างดำเนินการ</span>
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">
-              {activeFiscalYearLabel}
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold whitespace-nowrap">
+              {activeCardFilterLabel}
             </span>
           </div>
           <span className="text-lg font-bold text-amber-900 font-prompt mt-0.5 block">
@@ -384,8 +400,8 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
         <div className="p-3 bg-blue-50/60 rounded-xl border border-blue-200/80">
           <div className="flex items-center justify-between gap-1">
             <span className="text-[11px] text-blue-800 font-medium">อนุมัติแล้ว</span>
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-semibold">
-              {activeFiscalYearLabel}
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-semibold whitespace-nowrap">
+              {activeCardFilterLabel}
             </span>
           </div>
           <span className="text-lg font-bold text-blue-900 font-prompt mt-0.5 block">
@@ -395,8 +411,8 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
         <div className="p-3 bg-emerald-50/70 rounded-xl border border-emerald-200/80">
           <div className="flex items-center justify-between gap-1">
             <span className="text-[11px] text-emerald-800 font-medium">โอนเงินสำเร็จแล้ว</span>
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">
-              {activeFiscalYearLabel}
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold whitespace-nowrap">
+              {activeCardFilterLabel}
             </span>
           </div>
           <span className="text-lg font-bold text-emerald-900 font-prompt mt-0.5 block">
@@ -414,8 +430,19 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="ค้นหาชื่ออาจารย์, ชื่อบทความ, หรือสถานะ..."
-            className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/50"
+            className={`w-full pl-9 ${searchQuery ? 'pr-8' : 'pr-3'} py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/50`}
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded"
+              title="ล้างคำค้นหา"
+              aria-label="ล้างคำค้นหา"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
         {/* Fiscal Year Filter Buttons */}
