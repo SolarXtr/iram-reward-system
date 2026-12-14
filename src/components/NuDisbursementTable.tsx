@@ -118,6 +118,44 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
     ];
   }, [scopedRecords, currentFiscalYearStr]);
 
+  const facultyAppByTrackingMap = useMemo(() => {
+    const map = new Map<string, ResearchApplication>();
+    for (const app of facultyApps) {
+      const key = app.trackingNo?.trim().toUpperCase();
+      if (key) map.set(key, app);
+    }
+    return map;
+  }, [facultyApps]);
+
+  const resolveMatchedFaculty = React.useCallback(
+    (r: NuDisbursementRecord): ResearchApplication | undefined => {
+      const primaryKey = r.matchedFacultyTrackingNo?.trim().toUpperCase();
+      if (primaryKey && facultyAppByTrackingMap.has(primaryKey)) {
+        return facultyAppByTrackingMap.get(primaryKey);
+      }
+      const secondaryKey = r.facultyTrackingNo?.trim().toUpperCase();
+      if (secondaryKey && facultyAppByTrackingMap.has(secondaryKey)) {
+        return facultyAppByTrackingMap.get(secondaryKey);
+      }
+      return undefined;
+    },
+    [facultyAppByTrackingMap]
+  );
+
+  const resolveFacultyTotalAmount = React.useCallback(
+    (r: NuDisbursementRecord): number => {
+      if (r.facultyTotalAmount && r.facultyTotalAmount > 0) {
+        return r.facultyTotalAmount;
+      }
+      const matched = resolveMatchedFaculty(r);
+      if (!matched) return 0;
+      const direct = Number(matched.totalClaimedAmount) || 0;
+      if (direct > 0) return direct;
+      return (Number(matched.claimedRewardAmount) || 0) + (Number(matched.approvedPageChargeAmount) || 0);
+    },
+    [resolveMatchedFaculty]
+  );
+
   // Records scoped to the selected Fiscal Year (drives both KPI summary cards and table filtering)
   const fiscalYearScopedRecords = useMemo(() => {
     if (fiscalYearFilter === 'all') return scopedRecords;
@@ -189,7 +227,7 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
       } else if (sortField === 'totalAmount') {
         comparison = (a.totalAmount || 0) - (b.totalAmount || 0);
       } else if (sortField === 'facultyTotalAmount') {
-        comparison = (a.facultyTotalAmount || 0) - (b.facultyTotalAmount || 0);
+        comparison = resolveFacultyTotalAmount(a) - resolveFacultyTotalAmount(b);
       } else if (sortField === 'articleTitle') {
         comparison = a.articleTitle.localeCompare(b.articleTitle, 'th');
       } else if (sortField === 'researcherName') {
@@ -197,7 +235,7 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
       }
       return sortDirection === 'asc' ? comparison : -comparison;
     });
-  }, [fiscalYearScopedRecords, statusFilter, facultyStatusFilter, searchQuery, sortField, sortDirection]);
+  }, [fiscalYearScopedRecords, statusFilter, facultyStatusFilter, searchQuery, sortField, sortDirection, resolveFacultyTotalAmount]);
 
   // Summary Metrics (dynamically reflects fiscalYearFilter, searchQuery, and status filters)
   const metrics = useMemo(() => {
@@ -287,33 +325,48 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
 
   // G-07: Export CSV สำหรับ canViewAll / dept_secretary roles
   const exportToCsv = () => {
+    const escapeCsvCell = (val: string | number | null | undefined) => {
+      const str = String(val ?? '').replace(/"/g, '""');
+      return `"${str}"`;
+    };
     const headers = [
       'ลำดับ', 'วันที่ยื่น มน.', 'ชื่อผลงาน/บทความ', 'นักวิจัย',
       'ยอดรวม มน. (บาท)', 'สถานะ มน.', 'วันที่จ่ายเงิน มน.',
       'ยอดรวม คณะฯ (บาท)', 'สถานะ คณะฯ', 'เลขฎีกา คณะฯ',
       'ปีงบประมาณ', 'รหัสคำขอคณะฯ'
     ];
-    const rows = filteredAndSortedRecords.map((r, idx) => [
-      idx + 1,
-      `"${r.submissionDate || ''}"`,
-      `"${(r.articleTitle || '').replace(/"/g, '""')}"`,
-      `"${r.researcherName || ''}"`,
-      r.totalAmount || 0,
-      `"${r.status || ''}"`,
-      `"${r.paymentDate || ''}"`,
-      r.facultyTotalAmount || 0,
-      `"${r.facultyStatus || ''}"`,
-      `"${r.disbursementVoucherNo || ''}"`,
-      r.fiscalYear || '',
-      `"${r.matchedFacultyTrackingNo || r.facultyTrackingNo || ''}"`,
-    ]);
-    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const rows = filteredAndSortedRecords.map((r, idx) => {
+      const matched = resolveMatchedFaculty(r);
+      const facultyTotal = resolveFacultyTotalAmount(r);
+      const facultyStatus = r.facultyStatus || matched?.status || '';
+      const voucherNo = r.disbursementVoucherNo || matched?.disbursementVoucherNo || '';
+      const trackingNo = r.matchedFacultyTrackingNo || r.facultyTrackingNo || matched?.trackingNo || '';
+
+      return [
+        idx + 1,
+        escapeCsvCell(r.submissionDate || ''),
+        escapeCsvCell(r.articleTitle || ''),
+        escapeCsvCell(r.researcherName || ''),
+        r.totalAmount || 0,
+        escapeCsvCell(r.status || ''),
+        escapeCsvCell(r.paymentDate || ''),
+        facultyTotal,
+        escapeCsvCell(facultyStatus),
+        escapeCsvCell(voucherNo),
+        r.fiscalYear || '',
+        escapeCsvCell(trackingNo),
+      ];
+    });
+    const csvString = '\uFEFF' + [headers.join(','), ...rows.map((row) => row.join(','))].join('\n');
+    const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodeURI(csvContent));
-    link.setAttribute('download', `dri_nu_tracking_${new Date().toISOString().split('T')[0]}.csv`);
+    link.href = url;
+    link.download = `dri_nu_tracking_${new Date().toISOString().split('T')[0]}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -593,9 +646,8 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
                 </tr>
               ) : (
                 filteredAndSortedRecords.map((r, idx) => {
-                  const matchedFaculty = facultyApps.find(
-                    f => f.trackingNo === r.matchedFacultyTrackingNo
-                  );
+                  const matchedFaculty = resolveMatchedFaculty(r);
+                  const facultyTotal = resolveFacultyTotalAmount(r);
 
                   return (
                     <tr key={r.id} className="hover:bg-slate-50/80 transition-colors">
@@ -642,10 +694,8 @@ export const NuDisbursementTable: React.FC<NuDisbursementTableProps> = ({
 
                       {/* ยอดรวม คณะฯ */}
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-purple-900 bg-purple-50/20 whitespace-nowrap">
-                        {r.facultyTotalAmount && r.facultyTotalAmount > 0 
-                          ? `฿${r.facultyTotalAmount.toLocaleString('th-TH', { minimumFractionDigits: (r.facultyTotalAmount || 0) % 1 !== 0 ? 2 : 0, maximumFractionDigits: 2 })}` 
-                          : matchedFaculty?.totalClaimedAmount 
-                          ? `฿${matchedFaculty.totalClaimedAmount.toLocaleString('th-TH', { minimumFractionDigits: (matchedFaculty.totalClaimedAmount || 0) % 1 !== 0 ? 2 : 0, maximumFractionDigits: 2 })}`
+                        {facultyTotal > 0
+                          ? `฿${facultyTotal.toLocaleString('th-TH', { minimumFractionDigits: facultyTotal % 1 !== 0 ? 2 : 0, maximumFractionDigits: 2 })}`
                           : '-'}
                       </td>
                       <td className="py-2.5 px-3 text-center whitespace-nowrap">
