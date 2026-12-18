@@ -2251,7 +2251,370 @@ export async function generateCertificationDocx(app: ResearchApplication, isDraf
 }
 
 // -------------------------------------------------------------------------
-// Download All 5 Documents sequentially
+// 6. แบบฟอร์มประกอบการอนุมัติงบประมาณ (ดึงข้อมูลจากบันทึกข้อความขออนุมัติเงิน)
+// -------------------------------------------------------------------------
+export async function generateBudgetApprovalDocx(app: ResearchApplication, isDraftPreview?: boolean) {
+  const fiscalYear = app.fiscalYear || (new Date().getFullYear() + 543);
+  const totalAmt = app.totalClaimedAmount || 0;
+  const subject = getMemoSubject(app, false);
+  const effectiveDeptCode = app.deptCode || getDepartmentCode(app.department);
+  const isDocOfficiallyNumbered = Boolean(app.isOnlineReviewComplete && app.docRunningNo);
+  const isDraft = isDraftPreview !== undefined ? isDraftPreview : !isDocOfficiallyNumbered;
+  const docNoText = isDocOfficiallyNumbered
+    ? formatInternalDocNo(effectiveDeptCode, app.docRunningNo)
+    : (app.internalDocNo || formatInternalDocNo(effectiveDeptCode, ''));
+  const dateText = (app.isOnlineReviewComplete && app.officialDocDate)
+    ? formatThaiDateOfficial(app.officialDocDate)
+    : '';
+  const departmentText = app.department ? `คณะแพทยศาสตร์ ${app.department}` : 'คณะแพทยศาสตร์';
+  const phoneText = app.phone || 'ภายในคณะ';
+  const amountText = `${formatCurrencyBaht(totalAmt)} บาท`;
+
+  const blankLines = (count: number) =>
+    Array.from({ length: count }).map(
+      () =>
+        new Paragraph({
+          spacing: { line: 300, before: 0, after: 0 },
+          children: [createThaiTextRun({ text: ' ', font: FONT_NAME, size: FONT_SIZE_META })],
+        })
+    );
+
+  const doc = createThaiDocument([
+    {
+      properties: {
+        page: {
+          margin: {
+            top: 1135,    // ~2.0 cm (ตามแบบฟอร์มต้นฉบับ)
+            bottom: 709,  // ~1.25 cm
+            left: 1440,   // 2.54 cm
+            right: 1440,  // 2.54 cm
+          },
+        },
+      },
+      children: [
+        // หัวเรื่อง + กล่อง "เลขแฟ้ม" มุมขวาบน
+        new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          borders: TABLE_BORDERS_NONE,
+          rows: [
+            new TableRow({
+              children: [
+                new TableCell({
+                  width: { size: 16, type: WidthType.PERCENTAGE },
+                  borders: CELL_BORDERS_NONE,
+                  margins: CELL_NO_PADDING,
+                  children: [new Paragraph({ text: '' })],
+                }),
+                new TableCell({
+                  width: { size: 64, type: WidthType.PERCENTAGE },
+                  borders: CELL_BORDERS_NONE,
+                  verticalAlign: VerticalAlign.CENTER,
+                  margins: { top: 40, bottom: 40, left: 40, right: 40 },
+                  children: [
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      spacing: { line: 240, before: 0, after: 0 },
+                      children: [
+                        createThaiTextRun({
+                          text: `เอกสารประกอบการขออนุมัติงบประมาณ ปีงบประมาณ ${fiscalYear}`,
+                          font: FONT_NAME,
+                          size: 36, // 18 pt
+                          bold: true,
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+                new TableCell({
+                  width: { size: 20, type: WidthType.PERCENTAGE },
+                  borders: CELL_BORDERS_ALL,
+                  verticalAlign: VerticalAlign.CENTER,
+                  margins: { top: 60, bottom: 60, left: 80, right: 80 },
+                  children: [
+                    new Paragraph({
+                      alignment: AlignmentType.LEFT,
+                      spacing: { line: 240, before: 0, after: 0 },
+                      children: [
+                        createThaiTextRun({
+                          text: 'เลขแฟ้ม ....................',
+                          font: FONT_NAME,
+                          size: FONT_SIZE_TABLE, // 14 pt
+                          bold: true,
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
+
+        // ส่วนหน่วยงานต้นเรื่องลงข้อมูล
+        new Paragraph({
+          spacing: { line: 240, before: 220, after: 100 },
+          children: [
+            createThaiTextRun({
+              text: 'ส่วนหน่วยงานต้นเรื่องลงข้อมูล',
+              font: FONT_NAME,
+              size: FONT_SIZE_CONTENT, // 15 pt
+              bold: true,
+              underline: { type: UnderlineType.SINGLE },
+            }),
+          ],
+        }),
+
+        // บรรทัดที่ 1: หน่วยงาน + โทร.
+        new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          borders: TABLE_BORDERS_NONE,
+          rows: [
+            new TableRow({
+              children: [
+                new TableCell({
+                  width: { size: 68, type: WidthType.PERCENTAGE },
+                  borders: CELL_BORDERS_NONE,
+                  margins: { top: 40, bottom: 40, left: 0, right: 80 },
+                  children: [
+                    new Paragraph({
+                      spacing: { line: 240, before: 0, after: 0 },
+                      tabStops: [{ type: TabStopType.RIGHT, position: 6050 }],
+                      children: [
+                        createThaiTextRun({ text: 'หน่วยงาน  ', font: FONT_NAME, size: FONT_SIZE_META, bold: true }),
+                        createThaiTextRun({
+                          text: `  ${departmentText}`,
+                          font: FONT_NAME,
+                          size: FONT_SIZE_META,
+                          underline: { type: UnderlineType.SINGLE },
+                        }),
+                        new TextRun({
+                          children: [new Tab()],
+                          font: FONT_CONFIG,
+                          underline: { type: UnderlineType.SINGLE },
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+                new TableCell({
+                  width: { size: 32, type: WidthType.PERCENTAGE },
+                  borders: CELL_BORDERS_NONE,
+                  margins: { top: 40, bottom: 40, left: 40, right: 0 },
+                  children: [
+                    new Paragraph({
+                      spacing: { line: 240, before: 0, after: 0 },
+                      tabStops: [{ type: TabStopType.RIGHT, position: 2840 }],
+                      children: [
+                        createThaiTextRun({ text: 'โทร. ', font: FONT_NAME, size: FONT_SIZE_META, bold: true }),
+                        createThaiTextRun({
+                          text: ` ${phoneText}`,
+                          font: FONT_NAME,
+                          size: FONT_SIZE_META,
+                          underline: { type: UnderlineType.SINGLE },
+                        }),
+                        new TextRun({
+                          children: [new Tab()],
+                          font: FONT_CONFIG,
+                          underline: { type: UnderlineType.SINGLE },
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
+
+        // บรรทัดที่ 2: เลขที่หนังสือ + วันที่
+        new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          borders: TABLE_BORDERS_NONE,
+          rows: [
+            new TableRow({
+              children: [
+                new TableCell({
+                  width: { size: 52, type: WidthType.PERCENTAGE },
+                  borders: CELL_BORDERS_NONE,
+                  margins: { top: 40, bottom: 40, left: 0, right: 80 },
+                  children: [
+                    new Paragraph({
+                      spacing: { line: 240, before: 0, after: 0 },
+                      tabStops: [{ type: TabStopType.RIGHT, position: 4610 }],
+                      children: [
+                        createThaiTextRun({ text: 'เลขที่หนังสือ  ', font: FONT_NAME, size: FONT_SIZE_META, bold: true }),
+                        createThaiTextRun({
+                          text: `  ${docNoText}`,
+                          font: FONT_NAME,
+                          size: FONT_SIZE_META,
+                          underline: { type: UnderlineType.SINGLE },
+                        }),
+                        new TextRun({
+                          children: [new Tab()],
+                          font: FONT_CONFIG,
+                          underline: { type: UnderlineType.SINGLE },
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+                new TableCell({
+                  width: { size: 48, type: WidthType.PERCENTAGE },
+                  borders: CELL_BORDERS_NONE,
+                  margins: { top: 40, bottom: 40, left: 40, right: 0 },
+                  children: [
+                    new Paragraph({
+                      spacing: { line: 240, before: 0, after: 0 },
+                      tabStops: [{ type: TabStopType.RIGHT, position: 4280 }],
+                      children: [
+                        createThaiTextRun({ text: 'วันที่ ', font: FONT_NAME, size: FONT_SIZE_META, bold: true }),
+                        createThaiTextRun({
+                          text: dateText ? `  ${dateText}` : ' ',
+                          font: FONT_NAME,
+                          size: FONT_SIZE_META,
+                          underline: { type: UnderlineType.SINGLE },
+                        }),
+                        new TextRun({
+                          children: [new Tab()],
+                          font: FONT_CONFIG,
+                          underline: { type: UnderlineType.SINGLE },
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
+
+        // บรรทัดที่ 3: เรื่อง + จำนวนเงิน
+        new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          borders: TABLE_BORDERS_NONE,
+          rows: [
+            new TableRow({
+              children: [
+                new TableCell({
+                  width: { size: 68, type: WidthType.PERCENTAGE },
+                  borders: CELL_BORDERS_NONE,
+                  margins: { top: 40, bottom: 40, left: 0, right: 80 },
+                  children: [
+                    new Paragraph({
+                      spacing: { line: 240, before: 0, after: 0 },
+                      tabStops: [{ type: TabStopType.RIGHT, position: 6050 }],
+                      children: [
+                        createThaiTextRun({ text: 'เรื่อง  ', font: FONT_NAME, size: FONT_SIZE_META, bold: true }),
+                        createThaiTextRun({
+                          text: `  ${subject}`,
+                          font: FONT_NAME,
+                          size: FONT_SIZE_META,
+                          underline: { type: UnderlineType.SINGLE },
+                        }),
+                        new TextRun({
+                          children: [new Tab()],
+                          font: FONT_CONFIG,
+                          underline: { type: UnderlineType.SINGLE },
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+                new TableCell({
+                  width: { size: 32, type: WidthType.PERCENTAGE },
+                  borders: CELL_BORDERS_NONE,
+                  margins: { top: 40, bottom: 40, left: 40, right: 0 },
+                  children: [
+                    new Paragraph({
+                      spacing: { line: 240, before: 0, after: 0 },
+                      tabStops: [{ type: TabStopType.RIGHT, position: 2840 }],
+                      children: [
+                        createThaiTextRun({ text: 'จำนวนเงิน ', font: FONT_NAME, size: FONT_SIZE_META, bold: true }),
+                        createThaiTextRun({
+                          text: ` ${amountText}`,
+                          font: FONT_NAME,
+                          size: FONT_SIZE_META,
+                          bold: true,
+                          underline: { type: UnderlineType.SINGLE },
+                        }),
+                        new TextRun({
+                          children: [new Tab()],
+                          font: FONT_CONFIG,
+                          underline: { type: UnderlineType.SINGLE },
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
+
+        // 1. ส่วนหน่วยนโยบายและแผน
+        new Paragraph({
+          spacing: { line: 240, before: 260, after: 60 },
+          children: [
+            createThaiTextRun({ text: '1. ', font: FONT_NAME, size: FONT_SIZE_META, bold: true }),
+            createThaiTextRun({
+              text: 'ส่วนหน่วยนโยบายและแผน',
+              font: FONT_NAME,
+              size: FONT_SIZE_META,
+              bold: true,
+              underline: { type: UnderlineType.SINGLE },
+            }),
+            createThaiTextRun({
+              text: ' (เลขรับ...................... วันที่รับ...................... เวลา......................)',
+              font: FONT_NAME,
+              size: FONT_SIZE_CONTENT,
+              bold: true,
+            }),
+          ],
+        }),
+        ...blankLines(6),
+
+        // 2. ส่วนงานคลัง
+        new Paragraph({
+          spacing: { line: 240, before: 120, after: 60 },
+          children: [
+            createThaiTextRun({ text: '2. ', font: FONT_NAME, size: FONT_SIZE_META, bold: true }),
+            createThaiTextRun({
+              text: 'ส่วนงานคลัง',
+              font: FONT_NAME,
+              size: FONT_SIZE_META,
+              bold: true,
+              underline: { type: UnderlineType.SINGLE },
+            }),
+          ],
+        }),
+        ...blankLines(7),
+
+        // 3. ส่วนงานพัสดุ
+        new Paragraph({
+          spacing: { line: 240, before: 120, after: 60 },
+          children: [
+            createThaiTextRun({ text: '3. ', font: FONT_NAME, size: FONT_SIZE_META, bold: true }),
+            createThaiTextRun({
+              text: 'ส่วนงานพัสดุ',
+              font: FONT_NAME,
+              size: FONT_SIZE_META,
+              bold: true,
+              underline: { type: UnderlineType.SINGLE },
+            }),
+          ],
+        }),
+        ...blankLines(3),
+      ],
+    },
+  ], isDraft);
+
+  const blob = await Packer.toBlob(doc);
+  const suffix = isDraft ? '_PREVIEW.docx' : '.docx';
+  saveAs(blob, `6_แบบฟอร์มประกอบการอนุมัติงบประมาณ_${app.trackingNo.replace('/', '_')}${suffix}`);
+}
+
+// -------------------------------------------------------------------------
+// Download All 6 Documents sequentially
 // -------------------------------------------------------------------------
 export async function generateAllDocsDocx(app: ResearchApplication, isDraftPreview?: boolean) {
   const isDraft = isDraftPreview !== undefined ? isDraftPreview : !(app.isOnlineReviewComplete && app.docRunningNo);
@@ -2260,4 +2623,5 @@ export async function generateAllDocsDocx(app: ResearchApplication, isDraftPrevi
   await generateMemoDisbursementDocx(app, isDraft);
   await generateReceiptDocx(app, isDraft);
   await generateCertificationDocx(app, isDraft);
+  await generateBudgetApprovalDocx(app, isDraft);
 }

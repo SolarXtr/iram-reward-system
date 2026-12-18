@@ -39,6 +39,7 @@ import {
   generateMemoDisbursementDocx,
   generateReceiptDocx,
   generateCertificationDocx,
+  generateBudgetApprovalDocx,
   generateAllDocsDocx,
   getMemoSubject,
   formatCurrencyBaht,
@@ -66,12 +67,14 @@ interface OfficialPrintModalProps {
 // 3. memo_disbursement: บันทึกข้อความขออนุมัติเบิกเงินรางวัล
 // 4. receipt: ใบสำคัญรับเงิน มหาวิทยาลัยนเรศวร
 // 5. certification: ใบสำคัญรับรองจ่าย (ใบรับรองการจ่ายเงิน ข้อ 46)
+// 6. budget_approval: แบบฟอร์มประกอบการอนุมัติงบประมาณ
 export type FormDocType = 
   | 'checklist' 
   | 'memo_reward' 
   | 'memo_disbursement' 
   | 'receipt' 
-  | 'certification';
+  | 'certification'
+  | 'budget_approval';
 
 const GARUDA_URL = GARUDA_SVG_DATA_URL || GARUDA_MONOCHROME_URL;
 const TEMPLATE_LOGO_DATA_URL = `data:image/png;base64,${TEMPLATE_CHECKLIST_LOGO_BASE64}`;
@@ -367,6 +370,7 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
     else if (activeDoc === 'memo_disbursement') docName = '3_บันทึกข้อความ_ขออนุมัติเบิกเงินรางวัล';
     else if (activeDoc === 'receipt') docName = '4_ใบสำคัญรับเงิน_มน';
     else if (activeDoc === 'certification') docName = '5_ใบสำคัญรับรองจ่าย_ข้อ46';
+    else if (activeDoc === 'budget_approval') docName = '6_แบบฟอร์มประกอบการอนุมัติงบประมาณ';
     
     const printElement = document.getElementById('printable-document');
     if (!printElement) {
@@ -579,6 +583,8 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
         await generateReceiptDocx(appWithDocDetails, isDraft);
       } else if (activeDoc === 'certification') {
         await generateCertificationDocx(appWithDocDetails, isDraft);
+      } else if (activeDoc === 'budget_approval') {
+        await generateBudgetApprovalDocx(appWithDocDetails, isDraft);
       }
     } catch (err) {
       console.error('Failed to export DOCX:', err);
@@ -594,7 +600,7 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
       await generateAllDocsDocx(appWithDocDetails, !isDocReady);
     } catch (err) {
       console.error('Failed to export all DOCX:', err);
-      alert('เกิดข้อผิดพลาดในการสร้างไฟล์ DOCX ทั้ง 5 ชุด');
+      alert('เกิดข้อผิดพลาดในการสร้างไฟล์ DOCX ทั้ง 6 ชุด');
     } finally {
       setIsExportingDocx(false);
     }
@@ -769,7 +775,7 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
                     <span>{isDocReady ? 'ดาวน์โหลด Word ฉบับสมบูรณ์ (.docx)' : 'ดาวน์โหลดร่าง Word (Preview) (.docx)'}</span>
                   </button>
 
-                  {/* All 5 DOCX */}
+                  {/* All 6 DOCX */}
                   <button
                     onClick={handleDownloadAllDocx}
                     disabled={isExportingDocx}
@@ -778,10 +784,10 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
                         ? 'bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-amber-300 border-slate-700 shadow-sm'
                         : 'bg-white hover:bg-slate-100 active:bg-slate-200 text-slate-700 border-slate-300'
                     }`}
-                    title={isDocReady ? "ดาวน์โหลดครบทั้ง 5 ไฟล์เป็น .docx ฉบับสมบูรณ์พร้อมกัน" : "ดาวน์โหลดครบทั้ง 5 ไฟล์เป็น .docx ฉบับร่างพร้อมกัน"}
+                    title={isDocReady ? "ดาวน์โหลดครบทั้ง 6 ไฟล์เป็น .docx ฉบับสมบูรณ์พร้อมกัน" : "ดาวน์โหลดครบทั้ง 6 ไฟล์เป็น .docx ฉบับร่างพร้อมกัน"}
                   >
                     {isDocReady ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Download className="w-3.5 h-3.5 text-slate-500" />}
-                    <span>{isDocReady ? 'โหลดครบ 5 ฟอร์ม (ฉบับสมบูรณ์)' : 'โหลดครบ 5 ฟอร์ม (ร่าง Preview)'}</span>
+                    <span>{isDocReady ? 'โหลดครบ 6 ฟอร์ม (ฉบับสมบูรณ์)' : 'โหลดครบ 6 ฟอร์ม (ร่าง Preview)'}</span>
                   </button>
 
                   {/* Print / PDF Button */}
@@ -799,10 +805,10 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
                   </button>
                 </div>
 
-                {/* 2. สลับแท็บเอกสาร 1 - 5 (Vertical Switcher) */}
+                {/* 2. สลับแท็บเอกสาร 1 - 6 (Vertical Switcher) */}
                 <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm space-y-1">
                   <div className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-2 font-prompt flex items-center justify-between">
-                    <span>รายการเอกสาร (1 - 5)</span>
+                    <span>รายการเอกสาร (1 - 6)</span>
                     <span className="text-[10px] text-slate-400 font-normal">คลิกเพื่อสลับดู</span>
                   </div>
 
@@ -841,6 +847,13 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
                       title: 'ใบสำคัญรับรองจ่าย (ข้อ 46)',
                       sub: 'ใบรับรองการจ่ายเงินตามระเบียบ',
                       icon: FileCheck2,
+                    },
+                    {
+                      id: 'budget_approval',
+                      num: '6',
+                      title: 'ประกอบการอนุมัติงบประมาณ',
+                      sub: 'แบบฟอร์มเสนอแผน / คลัง / พัสดุ',
+                      icon: Building,
                     },
                   ].map((doc) => {
                     const Icon = doc.icon;
@@ -2112,6 +2125,115 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
                       <div>({application.applicantName})</div>
                       <div>วันที่ ...................................................................</div>
                     </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* ========================================================= */}
+            {/* 6. แบบฟอร์มประกอบการขออนุมัติงบประมาณ                    */}
+            {/* ========================================================= */}
+            {activeDoc === 'budget_approval' && (() => {
+              const fiscalYear = application.fiscalYear || new Date().getFullYear() + 543;
+              const subject = getMemoSubject(application, false);
+              const departmentText = application.department
+                ? `คณะแพทยศาสตร์ ${application.department}`
+                : 'คณะแพทยศาสตร์';
+              const phoneText = application.phone || 'ภายในคณะ';
+
+              return (
+                <div className="text-[15pt] leading-[1.35] text-black tracking-normal space-y-4">
+                  {/* Top Row: Centered Header + Right File Box */}
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="w-28 shrink-0 hidden sm:block" />
+                    <div className="flex-1 text-center font-bold text-[18pt] leading-tight pt-1">
+                      เอกสารประกอบการขออนุมัติงบประมาณ ปีงบประมาณ {fiscalYear}
+                    </div>
+                    <div className="border border-black px-3 py-1.5 text-[14pt] font-bold shrink-0 min-w-[140px]">
+                      เลขแฟ้ม ....................
+                    </div>
+                  </div>
+
+                  {/* Section: ส่วนหน่วยงานต้นเรื่องลงข้อมูล */}
+                  <div className="pt-2 space-y-2">
+                    <div className="font-bold underline text-[15pt]">
+                      ส่วนหน่วยงานต้นเรื่องลงข้อมูล
+                    </div>
+
+                    {/* Row 1: หน่วยงาน + โทร */}
+                    <div className="grid grid-cols-12 gap-3 items-baseline text-[16pt]">
+                      <div className="col-span-8 flex items-baseline">
+                        <span className="font-bold shrink-0 mr-2">หน่วยงาน</span>
+                        <div className="flex-1 border-b border-black pb-0.5 leading-tight">
+                          {departmentText}
+                        </div>
+                      </div>
+                      <div className="col-span-4 flex items-baseline">
+                        <span className="font-bold shrink-0 mr-2">โทร.</span>
+                        <div className="flex-1 border-b border-black pb-0.5 leading-tight">
+                          {phoneText}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Row 2: เลขที่หนังสือ + วันที่ */}
+                    <div className="grid grid-cols-12 gap-3 items-baseline text-[16pt]">
+                      <div className="col-span-7 flex items-baseline">
+                        <span className="font-bold shrink-0 mr-2">เลขที่หนังสือ</span>
+                        <div className="flex-1 border-b border-black pb-0.5 leading-tight">
+                          {previewDocNo}
+                        </div>
+                      </div>
+                      <div className="col-span-5 flex items-baseline">
+                        <span className="font-bold shrink-0 mr-2">วันที่</span>
+                        <div className="flex-1 border-b border-black pb-0.5 leading-tight">
+                          {isDocReady ? previewDate : '\u00A0'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Row 3: เรื่อง + จำนวนเงิน */}
+                    <div className="grid grid-cols-12 gap-3 items-baseline text-[16pt]">
+                      <div className="col-span-8 flex items-baseline">
+                        <span className="font-bold shrink-0 mr-2">เรื่อง</span>
+                        <div className="flex-1 border-b border-black pb-0.5 leading-tight">
+                          {subject}
+                        </div>
+                      </div>
+                      <div className="col-span-4 flex items-baseline">
+                        <span className="font-bold shrink-0 mr-2">จำนวนเงิน</span>
+                        <div className="flex-1 border-b border-black pb-0.5 leading-tight font-bold">
+                          {formatCurrencyBaht(totalAmount)} บาท
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 1. ส่วนหน่วยนโยบายและแผน */}
+                  <div className="pt-4">
+                    <div className="font-bold text-[16pt]">
+                      1. <span className="underline">ส่วนหน่วยนโยบายและแผน</span>{' '}
+                      <span className="text-[15pt]">
+                        (เลขรับ...................... วันที่รับ...................... เวลา......................)
+                      </span>
+                    </div>
+                    <div className="h-36" />
+                  </div>
+
+                  {/* 2. ส่วนงานคลัง */}
+                  <div className="pt-2">
+                    <div className="font-bold text-[16pt]">
+                      2. <span className="underline">ส่วนงานคลัง</span>
+                    </div>
+                    <div className="h-44" />
+                  </div>
+
+                  {/* 3. ส่วนงานพัสดุ */}
+                  <div className="pt-2">
+                    <div className="font-bold text-[16pt]">
+                      3. <span className="underline">ส่วนงานพัสดุ</span>
+                    </div>
+                    <div className="h-24" />
                   </div>
                 </div>
               );
