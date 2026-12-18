@@ -2201,12 +2201,10 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
                     </div>
 
                     {/* Row 4: จำนวนเงิน (ขึ้นบรรทัดใหม่) */}
-                    <div className="grid grid-cols-12 gap-3 items-baseline text-[16pt]">
-                      <div className="col-span-6 flex items-baseline">
-                        <span className="font-bold shrink-0 mr-2">จำนวนเงิน</span>
-                        <div className="flex-1 border-b border-black pb-0.5 leading-tight font-bold">
-                          {formatCurrencyBaht(totalAmount)} บาท
-                        </div>
+                    <div className="flex items-baseline text-[16pt]">
+                      <span className="font-bold shrink-0 mr-2">จำนวนเงิน</span>
+                      <div className="flex-1 border-b border-black pb-0.5 leading-tight font-bold">
+                        {formatCurrencyBaht(totalAmount)} ({bahtText(totalAmount)})
                       </div>
                     </div>
                   </div>

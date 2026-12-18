@@ -2268,7 +2268,7 @@ export async function generateBudgetApprovalDocx(app: ResearchApplication, isDra
     : '';
   const departmentText = app.department ? `คณะแพทยศาสตร์ ${app.department}` : 'คณะแพทยศาสตร์';
   const phoneText = app.phone || 'ภายในคณะ';
-  const amountText = `${formatCurrencyBaht(totalAmt)} บาท`;
+  const amountText = `${formatCurrencyBaht(totalAmt)} (${bahtText(totalAmt)})`;
 
   const blankLines = (count: number) =>
     Array.from({ length: count }).map(
@@ -2511,7 +2511,7 @@ export async function generateBudgetApprovalDocx(app: ResearchApplication, isDra
         // บรรทัดที่ 4: จำนวนเงิน (ขึ้นบรรทัดใหม่)
         new Paragraph({
           spacing: { line: 240, before: 40, after: 40 },
-          tabStops: [{ type: TabStopType.RIGHT, position: 4610 }],
+          tabStops: [{ type: TabStopType.RIGHT, position: 9026 }],
           children: [
             createThaiTextRun({ text: 'จำนวนเงิน ', font: FONT_NAME, size: FONT_SIZE_META, bold: true }),
             createThaiTextRun({
