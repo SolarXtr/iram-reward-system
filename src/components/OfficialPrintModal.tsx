@@ -2192,15 +2192,17 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
                       </div>
                     </div>
 
-                    {/* Row 3: เรื่อง + จำนวนเงิน */}
-                    <div className="grid grid-cols-12 gap-3 items-baseline text-[16pt]">
-                      <div className="col-span-8 flex items-baseline">
-                        <span className="font-bold shrink-0 mr-2">เรื่อง</span>
-                        <div className="flex-1 border-b border-black pb-0.5 leading-tight">
-                          {subject}
-                        </div>
+                    {/* Row 3: เรื่อง (เต็มความกว้าง) */}
+                    <div className="flex items-baseline text-[16pt]">
+                      <span className="font-bold shrink-0 mr-2">เรื่อง</span>
+                      <div className="flex-1 border-b border-black pb-0.5 leading-tight">
+                        {subject}
                       </div>
-                      <div className="col-span-4 flex items-baseline">
+                    </div>
+
+                    {/* Row 4: จำนวนเงิน (ขึ้นบรรทัดใหม่) */}
+                    <div className="grid grid-cols-12 gap-3 items-baseline text-[16pt]">
+                      <div className="col-span-6 flex items-baseline">
                         <span className="font-bold shrink-0 mr-2">จำนวนเงิน</span>
                         <div className="flex-1 border-b border-black pb-0.5 leading-tight font-bold">
                           {formatCurrencyBaht(totalAmount)} บาท
@@ -2209,23 +2211,23 @@ export const OfficialPrintModal: React.FC<OfficialPrintModalProps> = ({
                     </div>
                   </div>
 
-                  {/* 1. ส่วนหน่วยนโยบายและแผน */}
-                  <div className="pt-4">
+                  {/* 1. ส่วนหน่วยนโยบายและแผน (ขยับลง 1 บรรทัด) */}
+                  <div className="pt-8">
                     <div className="font-bold text-[16pt]">
                       1. <span className="underline">ส่วนหน่วยนโยบายและแผน</span>{' '}
                       <span className="text-[15pt]">
                         (เลขรับ...................... วันที่รับ...................... เวลา......................)
                       </span>
                     </div>
-                    <div className="h-36" />
+                    <div className="h-44" />
                   </div>
 
-                  {/* 2. ส่วนงานคลัง */}
+                  {/* 2. ส่วนงานคลัง (ขยับลง 1 บรรทัด) */}
                   <div className="pt-2">
                     <div className="font-bold text-[16pt]">
                       2. <span className="underline">ส่วนงานคลัง</span>
                     </div>
-                    <div className="h-44" />
+                    <div className="h-52" />
                   </div>
 
                   {/* 3. ส่วนงานพัสดุ */}

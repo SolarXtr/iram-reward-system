@@ -2488,68 +2488,48 @@ export async function generateBudgetApprovalDocx(app: ResearchApplication, isDra
           ],
         }),
 
-        // บรรทัดที่ 3: เรื่อง + จำนวนเงิน
-        new Table({
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          borders: TABLE_BORDERS_NONE,
-          rows: [
-            new TableRow({
-              children: [
-                new TableCell({
-                  width: { size: 68, type: WidthType.PERCENTAGE },
-                  borders: CELL_BORDERS_NONE,
-                  margins: { top: 40, bottom: 40, left: 0, right: 80 },
-                  children: [
-                    new Paragraph({
-                      spacing: { line: 240, before: 0, after: 0 },
-                      tabStops: [{ type: TabStopType.RIGHT, position: 6050 }],
-                      children: [
-                        createThaiTextRun({ text: 'เรื่อง  ', font: FONT_NAME, size: FONT_SIZE_META, bold: true }),
-                        createThaiTextRun({
-                          text: `  ${subject}`,
-                          font: FONT_NAME,
-                          size: FONT_SIZE_META,
-                          underline: { type: UnderlineType.SINGLE },
-                        }),
-                        new TextRun({
-                          children: [new Tab()],
-                          font: FONT_CONFIG,
-                          underline: { type: UnderlineType.SINGLE },
-                        }),
-                      ],
-                    }),
-                  ],
-                }),
-                new TableCell({
-                  width: { size: 32, type: WidthType.PERCENTAGE },
-                  borders: CELL_BORDERS_NONE,
-                  margins: { top: 40, bottom: 40, left: 40, right: 0 },
-                  children: [
-                    new Paragraph({
-                      spacing: { line: 240, before: 0, after: 0 },
-                      tabStops: [{ type: TabStopType.RIGHT, position: 2840 }],
-                      children: [
-                        createThaiTextRun({ text: 'จำนวนเงิน ', font: FONT_NAME, size: FONT_SIZE_META, bold: true }),
-                        createThaiTextRun({
-                          text: ` ${amountText}`,
-                          font: FONT_NAME,
-                          size: FONT_SIZE_META,
-                          bold: true,
-                          underline: { type: UnderlineType.SINGLE },
-                        }),
-                        new TextRun({
-                          children: [new Tab()],
-                          font: FONT_CONFIG,
-                          underline: { type: UnderlineType.SINGLE },
-                        }),
-                      ],
-                    }),
-                  ],
-                }),
-              ],
+        // บรรทัดที่ 3: เรื่อง (เต็มความกว้างหน้ากระดาษ)
+        new Paragraph({
+          spacing: { line: 240, before: 60, after: 40 },
+          tabStops: [{ type: TabStopType.RIGHT, position: 9026 }],
+          children: [
+            createThaiTextRun({ text: 'เรื่อง  ', font: FONT_NAME, size: FONT_SIZE_META, bold: true }),
+            createThaiTextRun({
+              text: `  ${subject}`,
+              font: FONT_NAME,
+              size: FONT_SIZE_META,
+              underline: { type: UnderlineType.SINGLE },
+            }),
+            new TextRun({
+              children: [new Tab()],
+              font: FONT_CONFIG,
+              underline: { type: UnderlineType.SINGLE },
             }),
           ],
         }),
+
+        // บรรทัดที่ 4: จำนวนเงิน (ขึ้นบรรทัดใหม่)
+        new Paragraph({
+          spacing: { line: 240, before: 40, after: 40 },
+          tabStops: [{ type: TabStopType.RIGHT, position: 4610 }],
+          children: [
+            createThaiTextRun({ text: 'จำนวนเงิน ', font: FONT_NAME, size: FONT_SIZE_META, bold: true }),
+            createThaiTextRun({
+              text: `  ${amountText}`,
+              font: FONT_NAME,
+              size: FONT_SIZE_META,
+              bold: true,
+              underline: { type: UnderlineType.SINGLE },
+            }),
+            new TextRun({
+              children: [new Tab()],
+              font: FONT_CONFIG,
+              underline: { type: UnderlineType.SINGLE },
+            }),
+          ],
+        }),
+
+        ...blankLines(1),
 
         // 1. ส่วนหน่วยนโยบายและแผน
         new Paragraph({
@@ -2571,7 +2551,7 @@ export async function generateBudgetApprovalDocx(app: ResearchApplication, isDra
             }),
           ],
         }),
-        ...blankLines(6),
+        ...blankLines(7),
 
         // 2. ส่วนงานคลัง
         new Paragraph({
@@ -2587,7 +2567,7 @@ export async function generateBudgetApprovalDocx(app: ResearchApplication, isDra
             }),
           ],
         }),
-        ...blankLines(7),
+        ...blankLines(8),
 
         // 3. ส่วนงานพัสดุ
         new Paragraph({
